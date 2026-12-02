@@ -39,18 +39,39 @@ enum CLICommand {
                 }
                 let engine = try IPAPatcherEngine.builtInDefault()
                 let url = URL(fileURLWithPath: args[1])
-                let (host, report, comparisons) = try engine.selfCheckAutoResolver(ipaURL: url)
-                let matched = comparisons.filter(\.isMatch).count
+                let (host, report) = try engine.selfCheckAutoResolver(ipaURL: url)
                 let statusStr = report.isConfirmedCompatible ? "CONFIRMED" : "UNVERIFIED"
-                print("SELF-CHECK [\(statusStr)]: \(host.version) (build \(host.build)) | IL2CPP v\(report.metadataVersion) | \(matched)/\(comparisons.count) matched (\(String(format: "%.2fs", report.durationSeconds)))")
+                print("SELF-CHECK [\(statusStr)]: \(host.version) (build \(host.build)) | IL2CPP v\(report.metadataVersion) (\(String(format: "%.2fs", report.durationSeconds)))")
                 for reason in report.unverifiedReasons {
                     print("  [UNVERIFIED] \(reason)")
                 }
-                for c in comparisons {
-                    let mark = c.isMatch ? "OK" : "DIFF"
-                    print("  [\(mark)] \(c.key): resolved=\(IL2CPPOffsetSet.hexString(c.resolved)) expected=\(IL2CPPOffsetSet.hexString(c.expected))")
+                for item in report.items {
+                    let mark = item.rva > 0 ? "OK" : "MISS"
+                    print("  [\(mark)] \(item.key) = \(IL2CPPOffsetSet.hexString(item.rva)) (\(item.strategy))")
                 }
-                return (report.isConfirmedCompatible && matched == comparisons.count) ? 0 : 1
+                if let profile = report.profile {
+                    print("  unityUUID = \(profile.unityUUID)")
+                    if let textSize = profile.unityTextSize, let textSHA = profile.unityTextSHA256 {
+                        print("  unityTextSize = \(IL2CPPOffsetSet.hexString(textSize))")
+                        print("  unityTextSHA256 = \(textSHA)")
+                    }
+                    if let fo = profile.fieldOffsets {
+                        print("  fieldOffsets:")
+                        print("    sdkInterfaceInstance = \(IL2CPPOffsetSet.hexString(UInt64(fo.sdkInterfaceInstance)))")
+                        print("    sdkInterfaceIsNativePlugin = \(IL2CPPOffsetSet.hexString(UInt64(fo.sdkInterfaceIsNativePlugin)))")
+                        print("    sdkInterfaceSDKMeta = \(IL2CPPOffsetSet.hexString(UInt64(fo.sdkInterfaceSDKMeta)))")
+                        print("    sdkExternalToolsInstance = \(IL2CPPOffsetSet.hexString(UInt64(fo.sdkExternalToolsInstance)))")
+                        print("    sdkExternalToolsPlugin = \(IL2CPPOffsetSet.hexString(UInt64(fo.sdkExternalToolsPlugin)))")
+                        print("    networkerOverrideConfigs = \(IL2CPPOffsetSet.hexString(UInt64(fo.networkerOverrideConfigs)))")
+                        print("    sdkMetaAppID = \(IL2CPPOffsetSet.hexString(UInt64(fo.sdkMetaAppID)))")
+                        print("    sdkMetaAppKey = \(IL2CPPOffsetSet.hexString(UInt64(fo.sdkMetaAppKey)))")
+                        print("    sdkMetaChannel = \(IL2CPPOffsetSet.hexString(UInt64(fo.sdkMetaChannel)))")
+                        print("    sdkMetaWorldId = \(IL2CPPOffsetSet.hexString(UInt64(fo.sdkMetaWorldId)))")
+                        print("    sdkMetaExtension = \(IL2CPPOffsetSet.hexString(UInt64(fo.sdkMetaExtension)))")
+                        print("    sdkMetaAppCode = \(IL2CPPOffsetSet.hexString(UInt64(fo.sdkMetaAppCode)))")
+                    }
+                }
+                return report.isConfirmedCompatible ? 0 : 1
 
             case "match":
                 guard args.count >= 2 else {

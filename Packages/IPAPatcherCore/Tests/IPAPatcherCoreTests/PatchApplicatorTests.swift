@@ -26,13 +26,18 @@ final class PatchApplicatorTests: XCTestCase {
         let kits = loadedKits.map(\.verifiedKit)
         let manifest = kitCtx.manifest
 
-        let inputIPA = tempDir.appendingPathComponent("arknights-2.7.91-synthetic.ipa")
+        let inputIPA = tempDir.appendingPathComponent("arknights-2.8.01-synthetic.ipa")
         try SyntheticIPABuilder.createSyntheticIPA(at: inputIPA, manifest: manifest)
         let originalInputSHA = try FileHasher.sha256Hex(of: inputIPA)
 
         let session = try engine.openInputSession(at: inputIPA)
         let host = try engine.inspectHost(session: session)
-        let matchResult = try engine.matchCompatibility(for: host, verifiedKits: kits, inputSession: session)
+        let matchResult = try engine.matchCompatibility(
+            for: host,
+            verifiedKits: kits,
+            customProfiles: [kitCtx.runtimeProfile],
+            inputSession: session
+        )
         guard case .matched(let config) = matchResult else {
             return XCTFail("Synthetic IPA should match synthetic carrier kit")
         }
@@ -85,8 +90,8 @@ final class PatchApplicatorTests: XCTestCase {
         let patchedPlistData = try swiftReader.readData(named: "Payload/Arknights.app/Info.plist")
         let plistObj = try PropertyListSerialization.propertyList(from: patchedPlistData, options: [], format: nil)
         let plist = try XCTUnwrap(plistObj as? [String: Any])
-        XCTAssertEqual(plist["ABPackagingRevision"] as? String, "7.5-2.7.91-bridge-carrier-r7")
-        XCTAssertEqual(plist["CFBundleShortVersionString"] as? String, "2.7.91")
+        XCTAssertEqual(plist["ABPackagingRevision"] as? String, kitCtx.runtimeProfile.revision)
+        XCTAssertEqual(plist["CFBundleShortVersionString"] as? String, "2.8.01")
         let u8 = try XCTUnwrap(plist["U8SDK"] as? [String: Any])
         XCTAssertEqual(u8["Channel"] as? Int, 2)
         XCTAssertEqual(u8["World"] as? Int, 2)
@@ -130,7 +135,20 @@ final class PatchApplicatorTests: XCTestCase {
         let host = try engine.inspectHost(at: alreadyPatchedIPA)
         XCTAssertEqual(host.il2cppProbe?.detectedInjectedBridge, true)
 
-        let matchResult = try engine.matchCompatibility(for: host, verifiedKits: kits)
+        // Matching without explicit profile must immediately reject pre-injected IPA before auto-adaptation.
+        XCTAssertThrowsError(
+            try engine.matchCompatibility(for: host, verifiedKits: kits)
+        ) { error in
+            guard case PatchError.alreadyInjected = error else {
+                return XCTFail("Expected alreadyInjected, got \(error)")
+            }
+        }
+
+        let matchResult = try engine.matchCompatibility(
+            for: host,
+            verifiedKits: kits,
+            customProfiles: [kitCtx.runtimeProfile]
+        )
         guard case .matched(let config) = matchResult else {
             return XCTFail("Metadata matches; alreadyInjected check must trigger in Entry 3 preflight")
         }
@@ -158,7 +176,11 @@ final class PatchApplicatorTests: XCTestCase {
         try SyntheticIPABuilder.createSyntheticIPA(at: badGapIPA, manifest: manifest, config: cfg)
 
         let host = try engine.inspectHost(at: badGapIPA)
-        let matchResult = try engine.matchCompatibility(for: host, verifiedKits: kits)
+        let matchResult = try engine.matchCompatibility(
+            for: host,
+            verifiedKits: kits,
+            customProfiles: [kitCtx.runtimeProfile]
+        )
         guard case .matched(let config) = matchResult else {
             return XCTFail("Metadata matches; header gap check must trigger in Entry 3 preflight")
         }
@@ -186,7 +208,11 @@ final class PatchApplicatorTests: XCTestCase {
         try SyntheticIPABuilder.createSyntheticIPA(at: inputIPA, manifest: manifest, config: cfg)
 
         let host = try engine.inspectHost(at: inputIPA)
-        let matchResult = try engine.matchCompatibility(for: host, verifiedKits: kits)
+        let matchResult = try engine.matchCompatibility(
+            for: host,
+            verifiedKits: kits,
+            customProfiles: [kitCtx.runtimeProfile]
+        )
         guard case .matched(let config) = matchResult else {
             return XCTFail("Expected match")
         }

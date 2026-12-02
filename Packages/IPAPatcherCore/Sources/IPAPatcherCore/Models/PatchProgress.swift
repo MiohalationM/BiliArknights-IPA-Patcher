@@ -17,7 +17,7 @@ public enum PatchPipelineStage: Int, CaseIterable, Sendable, Hashable, Identifia
         case .inspectingHost:
             return "读取游戏安装包"
         case .matchingCompatibility:
-            return "匹配游戏版本"
+            return "分析并适配游戏版本"
         case .preflightValidating:
             return "检查安装包并准备注入"
         case .repackaging:
@@ -85,7 +85,7 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         removedEntries: [String],
         zipCRCVerified: Bool,
         durationSeconds: TimeInterval,
-        adaptationMode: AdaptationMode = .builtInVerified,
+        adaptationMode: AdaptationMode = .autoResolved,
         appliedCustomBiliIcons: Bool = true,
         profileDisplayName: String? = nil,
         generatedRuntimeProfile: RuntimeOffsetProfile? = nil
@@ -138,7 +138,7 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         self.removedEntries = try c.decode([String].self, forKey: .removedEntries)
         self.zipCRCVerified = try c.decode(Bool.self, forKey: .zipCRCVerified)
         self.durationSeconds = try c.decode(TimeInterval.self, forKey: .durationSeconds)
-        self.adaptationMode = (try? c.decodeIfPresent(AdaptationMode.self, forKey: .adaptationMode)) ?? .builtInVerified
+        self.adaptationMode = (try? c.decodeIfPresent(AdaptationMode.self, forKey: .adaptationMode)) ?? .autoResolved
         self.appliedCustomBiliIcons = (try? c.decodeIfPresent(Bool.self, forKey: .appliedCustomBiliIcons)) ?? true
         self.profileDisplayName = try? c.decodeIfPresent(String.self, forKey: .profileDisplayName)
         self.generatedRuntimeProfile = try? c.decodeIfPresent(RuntimeOffsetProfile.self, forKey: .generatedRuntimeProfile)

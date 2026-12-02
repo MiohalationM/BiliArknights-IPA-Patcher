@@ -6,10 +6,10 @@
 
   <p>
     <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">
-      <img src="https://img.shields.io/badge/Release-v1.1.2%20(Build%2017)-0369a1?style=flat-square" alt="Release v1.1.2" />
+      <img src="https://img.shields.io/badge/Release-v1.2.0%20(Build%2018)-0369a1?style=flat-square" alt="Release v1.2.0" />
     </a>
     <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-16.0%2B-0284c7?style=flat-square" alt="iOS 16.0+" />
-    <img src="https://img.shields.io/badge/Arknights-2.7.91%20~%202.8.01%2B-0f766e?style=flat-square" alt="Arknights 2.7.91 ~ 2.8.01+" />
+    <img src="https://img.shields.io/badge/Arknights-2.8.01%2B%20%E8%87%AA%E5%8A%A8%E9%80%82%E9%85%8D-0f766e?style=flat-square" alt="Arknights 2.8.01+ 自动适配" />
     <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/actions/workflows/ci.yml">
       <img src="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/actions/workflows/ci.yml/badge.svg" alt="CI" />
     </a>
@@ -20,7 +20,7 @@
 
   <p>
     <a href="https://miohalationm.github.io/BiliArknights-IPA-Patcher/"><strong>项目主页</strong></a> ·
-    <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest"><strong>下载最新 IPA (v1.1.2)</strong></a> ·
+    <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest"><strong>下载最新 IPA (v1.2.0)</strong></a> ·
     <a href="docs/PROFILE_FORMAT.md">配置结构说明</a> ·
     <a href="https://github.com/lazhire/Arknights-Bilibili-for-IOS">参考项目</a>
   </p>
@@ -50,9 +50,9 @@
 - **本机离线打包**：本补丁工具本身全程离线、不上传文件，也不会改动原来的 IPA（修补后生成的游戏客户端在登录时仍需正常连接官方 / B 站服务器）。
 - **流式高速出包**：仅重写发生变动的条目并做全包 CRC32 复核，iPhone 真机实测 2.84 GB 砸壳包「打包 + 完整性复核」总耗时约 **16.4 秒**（因机型与存储速度而异）。
 - **融入游戏风格的切服交互**：右上角暗色按钮搭配自绘下拉菜单，支持启动页提前选服，弹出登录窗或进入主界面后自动收起，避免误触与视觉干扰。
-- **长期版本适配**：
-  - 内置 `2.7.91 (Build 76)` 已验证配置（底座 `r7`），已通过 `2.8.01 (Build 84)` 实机真机验证。
-  - 导入新版官服砸壳 IPA 时自动在手机本地解析 IL2CPP v27–v35 元数据、表步长与全部 12 项 C# 成员字段偏移，在通过字节级结构体 ABI 与段界校验后直接出包。
+- **通用本机自动适配**：
+  - 移除过时旧版游戏基准绑定，所有官服砸壳 IPA 统一通过本机 IL2CPP 自动适配流程处理（已通过 `2.8.01 (Build 84)` 真机实测，底层沿用 `r7` 桥接底座）。
+  - 导入 IPA 时自动在手机本地解析 IL2CPP v27–v35 元数据、表步长与全部 12 项 C# 成员字段偏移，并在通过字节级结构体 ABI 与段界校验后安全出包。
 - **可选 B 服图标与安全限制**：支持替换为带「B」角标的桌面图标以区分官服，也可保留原图标；修补后的游戏客户端内已统一禁用应用内充值入口。
 
 ---
@@ -66,11 +66,12 @@
 
 ---
 
-## v1.1.2 更新亮点
+## v1.2.0 更新亮点
 
-- **收紧自动适配安全护栏（fail-closed）**：`IL2CPPAutoResolver` 不再在宿主关键字段缺失时静默回退 `2.7.91` 旧偏移；全部 6 项宿主字段均强制检查存在性、目标类型与 `System.Nullable<bool>` 两字节布局，并在单测中补齐缺失字段与类型变更的拦截验证。
-- **沿用已真机验证通过的 `r7` 桥接底座**：完整保持对《明日方舟》`2.7.91 (Build 76)` 与 `2.8.01 (Build 84)` 官服 / B 服切服登录的真机兼容。
-- **界面截图与文档同步**：更新首页与 `2.8.01` 自动适配导出实机截图，并同步更新 [docs/PROFILE_FORMAT.md](docs/PROFILE_FORMAT.md) 的 CLI 用法与 12 项 `fieldOffsets` 字段规范。
+- **全面转向通用自动适配（移除旧版 `2.7.91` 基准绑定）**：所有官服砸壳 IPA 统一通过本机 IL2CPP 自动解析与字节级 ABI 校验适配，清理过时版本号展示与旧基准诊断噪音。
+- **收紧自动适配安全护栏（fail-closed）**：全部 6 项宿主字段缺失时直接阻断导出，不再静默回退旧偏移；同步核验引用类型与 `m_isNativePlugin` 的 `System.Nullable<bool>` 两字节布局，并在单测中补齐缺失字段与类型变更的负例验证。
+- **沿用已真机验证通过的 `r7` 桥接底座**：持续保持对《明日方舟》`2.8.01 (Build 84)` 官服 / B 服切服登录的真机兼容。
+- **界面截图与文档同步**：更新新版首页与 `2.8.01` 自动适配导出实机截图，并同步更新 [docs/PROFILE_FORMAT.md](docs/PROFILE_FORMAT.md) 至 CLI 用法、`2.8.01` 示例与 12 项 `fieldOffsets` 规范。
 
 ---
 

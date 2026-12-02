@@ -60,7 +60,7 @@ public struct IncompatibilityReport: Sendable, Hashable {
         if autoAdaptationAttempted {
             return "当前游戏版本为 \(actualVersion)（Build \(actualBuild)），暂未能完成自动适配。"
         }
-        return "当前游戏版本为 \(actualVersion)（Build \(actualBuild)），与内置支持版本 \(targetVersion)（Build \(targetBuild)）不一致（共 \(mismatches.count) 项）。"
+        return "当前安装包（\(actualVersion) / Build \(actualBuild)）不符合适配条件（共 \(mismatches.count) 项）。"
     }
 
     public init(
@@ -124,12 +124,10 @@ public enum CompatibilityMatchResult: Sendable, Hashable {
     case incompatible(IncompatibilityReport)
 }
 
-/// Entry 2: 3-Tier Compatibility Matching.
+/// Entry 2: 2-Tier Compatibility Matching.
 /// Priority:
-/// 1. Manually imported `RuntimeOffsetProfile` matching `bundleID + version + build + UnityFramework UUID`
-/// 2. Built-in verified baseline (`2.7.91 / build 76` with full 6-binary UUID verification)
-/// 3. Optional on-device single-IPA IL2CPP v27/v29/v31 auto-resolver — ONLY for unknown versions
-///    (never papers over a mismatched known baseline version!) and ONLY when `status == .confirmedCompatible`.
+/// 1. Explicit `RuntimeOffsetProfile` (CLI `--profile`) matching `bundleID + version + build + UnityFramework UUID`
+/// 2. Universal on-device single-IPA IL2CPP auto-adaptation (`status == .confirmedCompatible`)
 public struct CompatibilityMatcher: Sendable {
     public init() {}
 
@@ -146,84 +144,52 @@ public struct CompatibilityMatcher: Sendable {
             throw PatchError.missingBuiltInKit("没有可用的受信补丁配置")
         }
 
-        // Tier 1: Manually imported external adaptation profiles (no App rebuild required for new versions!).
-        if !host.isEncrypted && host.appRoot == baseKit.manifest.appRoot {
-            let unityPath = host.appRoot + "Frameworks/UnityFramework.framework/UnityFramework"
-            let unityIsValidARM64 = isSingleSliceUnencryptedARM64(host.binary(at: unityPath))
-            if unityIsValidARM64 {
-                for custom in customProfiles where custom.matches(host: host) {
-                    try custom.validate()
-                    onStatus?("命中手工导入配置：\(custom.name)")
-                    return .matched(
-                        MatchedPatchConfiguration(
-                            hostProfile: host,
-                            verifiedKit: baseKit,
-                            adaptationMode: .manualCustomProfile,
-                            runtimeOffsetProfile: custom
-                        )
-                    )
-                }
-            }
-        }
-
-        // Tier 2: Built-in verified baseline kits (strict 6-binary UUID parity).
-        var reports: [IncompatibilityReport] = []
-        for kit in verifiedKits {
-            let mismatches = evaluateMismatches(host: host, manifest: kit.manifest)
-            if mismatches.isEmpty {
-                return .matched(
-                    MatchedPatchConfiguration(
-                        hostProfile: host,
-                        verifiedKit: kit,
-                        adaptationMode: .builtInVerified
-                    )
-                )
-            }
-            reports.append(
+        let prereqMismatches = evaluateHostPrerequisites(
+            host: host,
+            expectedBundleID: baseKit.manifest.bundleID,
+            expectedAppRoot: baseKit.manifest.appRoot
+        )
+        if !prereqMismatches.isEmpty {
+            return .incompatible(
                 IncompatibilityReport(
                     actualBundleID: host.bundleID,
                     actualVersion: host.version,
                     actualBuild: host.build,
                     actualAppRoot: host.appRoot,
                     isEncrypted: host.isEncrypted,
-                    targetRevision: kit.manifest.revision,
-                    targetVersion: kit.manifest.version,
-                    targetBuild: kit.manifest.build,
-                    mismatches: mismatches
+                    targetRevision: baseKit.manifest.revision,
+                    targetVersion: host.version,
+                    targetBuild: host.build,
+                    mismatches: prereqMismatches
                 )
             )
         }
 
-        var best = reports.min(by: { $0.mismatches.count < $1.mismatches.count }) ?? reports[0]
-
-        // Never fall through to Tier 3 auto-adaptation when the IPA claims to be a KNOWN built-in baseline version
-        // (e.g. 2.7.91 / build 76) whose binary UUIDs or encryption state failed strict verification!
-        let isKnownBuiltInVersion = verifiedKits.contains { kit in
-            host.bundleID == kit.manifest.bundleID
-                && host.version == kit.manifest.version
-                && host.build == kit.manifest.build
+        // Tier 1: Explicit external adaptation profiles (CLI `--profile`).
+        for custom in customProfiles where custom.matches(host: host) {
+            try custom.validate()
+            onStatus?("命中外部适配配置：\(custom.name)")
+            return .matched(
+                MatchedPatchConfiguration(
+                    hostProfile: host,
+                    verifiedKit: baseKit,
+                    adaptationMode: .manualCustomProfile,
+                    runtimeOffsetProfile: custom
+                )
+            )
         }
-        if isKnownBuiltInVersion {
-            return .incompatible(best)
-        }
 
-        // Tier 3: Optional on-device single-IPA IL2CPP v27/v29/v31 auto-resolver for unknown future Arknights versions.
-        let unityPath = host.appRoot + "Frameworks/UnityFramework.framework/UnityFramework"
+        let unityPath = baseKit.manifest.appRoot + "Frameworks/UnityFramework.framework/UnityFramework"
         if host.il2cppProbe?.detectedInjectedBridge == true {
             let dylibPath = baseKit.manifest.dynamicDylibInjection?.dylibLoadPath ?? "@executable_path/Frameworks/ABLoginBridge.dylib"
             throw PatchError.alreadyInjected(binaryPath: unityPath, dylibPath: dylibPath)
         }
-        let hasReadableInput = (inputSession != nil || sourceIPAURL != nil)
-        let eligibleForAutoAdapt = options.enableAutoAdaptation
-            && hasReadableInput
-            && !host.isEncrypted
-            && host.bundleID == baseKit.manifest.bundleID
-            && host.appRoot == baseKit.manifest.appRoot
-            && isSingleSliceUnencryptedARM64(host.binary(at: unityPath))
 
-        if eligibleForAutoAdapt {
+        // Tier 2: Universal on-device single-IPA IL2CPP auto-resolver for all official Arknights versions.
+        let hasReadableInput = (inputSession != nil || sourceIPAURL != nil)
+        if options.enableAutoAdaptation && hasReadableInput {
             do {
-                onStatus?("检测到新版本，正在尝试本机自动分析适配…")
+                onStatus?("正在本机分析游戏版本并自动适配…")
                 let resolver = IL2CPPAutoResolver()
                 let resolution: IL2CPPAutoResolutionReport
                 if let session = inputSession {
@@ -231,7 +197,19 @@ public struct CompatibilityMatcher: Sendable {
                 } else if let ipaURL = sourceIPAURL {
                     resolution = try resolver.resolve(sourceIPAURL: ipaURL, hostProfile: host, onProgress: onStatus)
                 } else {
-                    return .incompatible(best)
+                    return .incompatible(
+                        IncompatibilityReport(
+                            actualBundleID: host.bundleID,
+                            actualVersion: host.version,
+                            actualBuild: host.build,
+                            actualAppRoot: host.appRoot,
+                            isEncrypted: host.isEncrypted,
+                            targetRevision: baseKit.manifest.revision,
+                            targetVersion: host.version,
+                            targetBuild: host.build,
+                            mismatches: []
+                        )
+                    )
                 }
 
                 if resolution.isConfirmedCompatible, let confirmedProfile = resolution.profile {
@@ -246,34 +224,32 @@ public struct CompatibilityMatcher: Sendable {
                     )
                 }
 
-                // Two-state gate: candidates found, but lacked sufficient ABI / uniqueness proof -> DO NOT allow export.
+                // Fail-closed gate: candidates found, but lacked sufficient ABI / uniqueness proof -> DO NOT allow export.
                 let reasons = resolution.unverifiedReasons
                 let summaryReason = reasons.first ?? "缺少足够的结构体 ABI 或候选唯一性证据"
-                var augmented = best.mismatches
-                for reason in reasons.reversed() {
-                    augmented.insert(
-                        CompatibilityMismatch(
-                            kind: .autoResolution,
-                            fieldLabel: "自动适配诊断（未确认兼容）",
-                            expected: "唯一候选 + 完整字节级 ABI 校验通过",
-                            actual: "证据不足，已阻止导出",
-                            detail: reason
-                        ),
-                        at: 0
+                let mismatches = reasons.map { reason in
+                    CompatibilityMismatch(
+                        kind: .autoResolution,
+                        fieldLabel: "自动适配诊断（未确认兼容）",
+                        expected: "唯一候选 + 完整字节级 ABI 校验通过",
+                        actual: "证据不足，已阻止导出",
+                        detail: reason
                     )
                 }
-                best = IncompatibilityReport(
-                    actualBundleID: best.actualBundleID,
-                    actualVersion: best.actualVersion,
-                    actualBuild: best.actualBuild,
-                    actualAppRoot: best.actualAppRoot,
-                    isEncrypted: best.isEncrypted,
-                    targetRevision: best.targetRevision,
-                    targetVersion: best.targetVersion,
-                    targetBuild: best.targetBuild,
-                    autoAdaptationAttempted: true,
-                    autoAdaptationFailureReason: summaryReason,
-                    mismatches: augmented
+                return .incompatible(
+                    IncompatibilityReport(
+                        actualBundleID: host.bundleID,
+                        actualVersion: host.version,
+                        actualBuild: host.build,
+                        actualAppRoot: host.appRoot,
+                        isEncrypted: host.isEncrypted,
+                        targetRevision: baseKit.manifest.revision,
+                        targetVersion: host.version,
+                        targetBuild: host.build,
+                        autoAdaptationAttempted: true,
+                        autoAdaptationFailureReason: summaryReason,
+                        mismatches: mismatches
+                    )
                 )
             } catch is CancellationError {
                 throw CancellationError()
@@ -282,63 +258,88 @@ public struct CompatibilityMatcher: Sendable {
                     throw patchError
                 }
                 let reason = patchError.localizedDescription
-                var augmented = best.mismatches
-                augmented.insert(
-                    CompatibilityMismatch(
-                        kind: .autoResolution,
-                        fieldLabel: "自动适配 (IL2CPP)",
-                        expected: "唯一候选 + 完整字节级 ABI 校验通过",
-                        actual: "未通过",
-                        detail: reason
-                    ),
-                    at: 0
+                let mismatch = CompatibilityMismatch(
+                    kind: .autoResolution,
+                    fieldLabel: "自动适配 (IL2CPP)",
+                    expected: "唯一候选 + 完整字节级 ABI 校验通过",
+                    actual: "未通过",
+                    detail: reason
                 )
-                best = IncompatibilityReport(
-                    actualBundleID: best.actualBundleID,
-                    actualVersion: best.actualVersion,
-                    actualBuild: best.actualBuild,
-                    actualAppRoot: best.actualAppRoot,
-                    isEncrypted: best.isEncrypted,
-                    targetRevision: best.targetRevision,
-                    targetVersion: best.targetVersion,
-                    targetBuild: best.targetBuild,
-                    autoAdaptationAttempted: true,
-                    autoAdaptationFailureReason: reason,
-                    mismatches: augmented
+                return .incompatible(
+                    IncompatibilityReport(
+                        actualBundleID: host.bundleID,
+                        actualVersion: host.version,
+                        actualBuild: host.build,
+                        actualAppRoot: host.appRoot,
+                        isEncrypted: host.isEncrypted,
+                        targetRevision: baseKit.manifest.revision,
+                        targetVersion: host.version,
+                        targetBuild: host.build,
+                        autoAdaptationAttempted: true,
+                        autoAdaptationFailureReason: reason,
+                        mismatches: [mismatch]
+                    )
                 )
             } catch {
                 let reason = error.localizedDescription
-                var augmented = best.mismatches
-                augmented.insert(
-                    CompatibilityMismatch(
-                        kind: .autoResolution,
-                        fieldLabel: "自动适配 (IL2CPP)",
-                        expected: "唯一候选 + 完整字节级 ABI 校验通过",
-                        actual: "未通过",
-                        detail: reason
-                    ),
-                    at: 0
+                let mismatch = CompatibilityMismatch(
+                    kind: .autoResolution,
+                    fieldLabel: "自动适配 (IL2CPP)",
+                    expected: "唯一候选 + 完整字节级 ABI 校验通过",
+                    actual: "未通过",
+                    detail: reason
                 )
-                best = IncompatibilityReport(
-                    actualBundleID: best.actualBundleID,
-                    actualVersion: best.actualVersion,
-                    actualBuild: best.actualBuild,
-                    actualAppRoot: best.actualAppRoot,
-                    isEncrypted: best.isEncrypted,
-                    targetRevision: best.targetRevision,
-                    targetVersion: best.targetVersion,
-                    targetBuild: best.targetBuild,
-                    autoAdaptationAttempted: true,
-                    autoAdaptationFailureReason: reason,
-                    mismatches: augmented
+                return .incompatible(
+                    IncompatibilityReport(
+                        actualBundleID: host.bundleID,
+                        actualVersion: host.version,
+                        actualBuild: host.build,
+                        actualAppRoot: host.appRoot,
+                        isEncrypted: host.isEncrypted,
+                        targetRevision: baseKit.manifest.revision,
+                        targetVersion: host.version,
+                        targetBuild: host.build,
+                        autoAdaptationAttempted: true,
+                        autoAdaptationFailureReason: reason,
+                        mismatches: [mismatch]
+                    )
                 )
             }
         }
 
-        return .incompatible(best)
+        let noAutoReason = options.enableAutoAdaptation
+            ? "缺少可读的 IPA 输入流，无法执行自动适配"
+            : "已关闭自动适配且未提供匹配的外部配置文件"
+        return .incompatible(
+            IncompatibilityReport(
+                actualBundleID: host.bundleID,
+                actualVersion: host.version,
+                actualBuild: host.build,
+                actualAppRoot: host.appRoot,
+                isEncrypted: host.isEncrypted,
+                targetRevision: baseKit.manifest.revision,
+                targetVersion: host.version,
+                targetBuild: host.build,
+                autoAdaptationAttempted: false,
+                autoAdaptationFailureReason: noAutoReason,
+                mismatches: [
+                    CompatibilityMismatch(
+                        kind: .autoResolution,
+                        fieldLabel: "自动适配 (IL2CPP)",
+                        expected: "启用本机自动适配或传入匹配的 --profile",
+                        actual: options.enableAutoAdaptation ? "缺少输入流" : "已禁用",
+                        detail: noAutoReason
+                    )
+                ]
+            )
+        )
     }
 
-    public func evaluateMismatches(host: HostIPAProfile, manifest: PatchKitManifest) -> [CompatibilityMismatch] {
+    public func evaluateHostPrerequisites(
+        host: HostIPAProfile,
+        expectedBundleID: String,
+        expectedAppRoot: String
+    ) -> [CompatibilityMismatch] {
         var mismatches: [CompatibilityMismatch] = []
 
         if host.isEncrypted {
@@ -354,104 +355,68 @@ public struct CompatibilityMatcher: Sendable {
             )
         }
 
-        if host.bundleID != manifest.bundleID {
+        if host.bundleID != expectedBundleID {
             mismatches.append(
                 CompatibilityMismatch(
                     kind: .bundleID,
                     fieldLabel: "包名 (Bundle ID)",
-                    expected: manifest.bundleID,
+                    expected: expectedBundleID,
                     actual: host.bundleID.isEmpty ? "（空）" : host.bundleID,
                     detail: "当前 IPA 不是目标应用包名。"
                 )
             )
         }
-        if host.version != manifest.version {
-            mismatches.append(
-                CompatibilityMismatch(
-                    kind: .version,
-                    fieldLabel: "版本号",
-                    expected: manifest.version,
-                    actual: host.version.isEmpty ? "（空）" : host.version,
-                    detail: "内置已验证基准版本为 \(manifest.version)。"
-                )
-            )
-        }
-        if host.build != manifest.build {
-            mismatches.append(
-                CompatibilityMismatch(
-                    kind: .build,
-                    fieldLabel: "构建号 (Build)",
-                    expected: manifest.build,
-                    actual: host.build.isEmpty ? "（空）" : host.build,
-                    detail: "内置已验证基准构建号为 build \(manifest.build)。"
-                )
-            )
-        }
-        if host.appRoot != manifest.appRoot {
+
+        if host.appRoot != expectedAppRoot {
             mismatches.append(
                 CompatibilityMismatch(
                     kind: .appRoot,
                     fieldLabel: "应用目录",
-                    expected: manifest.appRoot,
+                    expected: expectedAppRoot,
                     actual: host.appRoot,
-                    detail: "主 .app 目录名与补丁配置不一致。"
+                    detail: "主 .app 目录名与补丁底座不一致。"
                 )
             )
         }
 
-        for path in manifest.hostBinaries.keys.sorted() {
-            guard let expected = manifest.hostBinaries[path] else { continue }
-            let shortName = URL(fileURLWithPath: path).lastPathComponent
+        let unityPath = expectedAppRoot + "Frameworks/UnityFramework.framework/UnityFramework"
+        guard let unityBinary = host.binary(at: unityPath) else {
+            mismatches.append(
+                CompatibilityMismatch(
+                    kind: .missingBinary,
+                    fieldLabel: "必需二进制 · UnityFramework",
+                    expected: "存在单架构已砸壳 arm64",
+                    actual: "缺失",
+                    detail: "缺少路径 \(unityPath)。"
+                )
+            )
+            return mismatches
+        }
 
-            guard let actualBinary = host.binary(at: path) else {
-                mismatches.append(
-                    CompatibilityMismatch(
-                        kind: .missingBinary,
-                        fieldLabel: "必需二进制 · \(shortName)",
-                        expected: "存在（arm64 / \(expected.uuid)）",
-                        actual: "缺失",
-                        detail: "缺少路径 \(path)。"
-                    )
+        if unityBinary.slices.count != 1 || unityBinary.slices[0].cpuType != MachOSliceInfo.cpuTypeARM64 {
+            mismatches.append(
+                CompatibilityMismatch(
+                    kind: .binaryArchitecture,
+                    fieldLabel: "架构 · UnityFramework",
+                    expected: "单架构 arm64",
+                    actual: "\(unityBinary.slices.count) 个切片（\(unityBinary.architectureSummary)）",
+                    detail: "\(unityPath) 的 Mach-O 架构与补丁要求不符。"
                 )
-                continue
-            }
+            )
+            return mismatches
+        }
 
-            if actualBinary.slices.count != 1 || actualBinary.slices[0].cpuType != MachOSliceInfo.cpuTypeARM64 {
-                mismatches.append(
-                    CompatibilityMismatch(
-                        kind: .binaryArchitecture,
-                        fieldLabel: "架构 · \(shortName)",
-                        expected: "单架构 arm64",
-                        actual: "\(actualBinary.slices.count) 个切片（\(actualBinary.architectureSummary)）",
-                        detail: "\(path) 的 Mach-O 架构与补丁要求不符。"
-                    )
+        let slice = unityBinary.slices[0]
+        if slice.isEncrypted && !host.isEncrypted {
+            mismatches.append(
+                CompatibilityMismatch(
+                    kind: .encryptedBinary,
+                    fieldLabel: "加密状态 · UnityFramework",
+                    expected: "cryptid = 0",
+                    actual: "cryptid = \(slice.cryptids)",
+                    detail: "\(unityPath) 仍处于加密状态。"
                 )
-                continue
-            }
-
-            let slice = actualBinary.slices[0]
-            if slice.isEncrypted {
-                mismatches.append(
-                    CompatibilityMismatch(
-                        kind: .encryptedBinary,
-                        fieldLabel: "加密状态 · \(shortName)",
-                        expected: "cryptid = 0",
-                        actual: "cryptid = \(slice.cryptids)",
-                        detail: "\(path) 仍处于加密状态。"
-                    )
-                )
-            }
-            if slice.uuid?.lowercased() != expected.uuid.lowercased() {
-                mismatches.append(
-                    CompatibilityMismatch(
-                        kind: .binaryUUID,
-                        fieldLabel: "UUID · \(shortName)",
-                        expected: expected.uuid,
-                        actual: slice.uuid ?? "（无 LC_UUID）",
-                        detail: "\(path) 的 Mach-O UUID 与内置基准 \(manifest.version)/\(manifest.build) 不同。"
-                    )
-                )
-            }
+            )
         }
 
         return mismatches

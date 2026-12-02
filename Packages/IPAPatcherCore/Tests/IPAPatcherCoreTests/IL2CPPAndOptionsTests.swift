@@ -19,22 +19,40 @@ final class IL2CPPAndOptionsTests: XCTestCase {
     }
 
     func testRuntimeOffsetProfileParsesJSONAndPlistAndEmitsBinaryPlist() throws {
-        // 1. Parse human-authored JSON template with 0x hex strings.
+        // 1. Parse human-authored JSON template with 0x hex strings & fieldOffsets.
+        let expected2801Offsets = IL2CPPOffsetSet(
+            sdkInterfaceClassSlot: 0x0bb4_39e0,
+            sdkExternalToolsClassSlot: 0x0bb3_b100,
+            sdkMetaClassSlot: 0x0bb3_b1b0,
+            networkerTypeSlot: 0x0bbb_be50,
+            networkerExpectedClass: 0x0613_ab84,
+            gameFlowClassSlot: 0x0bb2_cc08,
+            getNetworkConfigFn: 0x078d_2640,
+            overrideNetworkOptionsFn: 0x078d_29fc,
+            createStringFn: 0x07ef_a608,
+            internalSDKMetaFn: 0x06d6_39ec,
+            sdkMetaCtorFn: 0x06d6_c7ec,
+            clearAuthStatusFn: 0x06d6_5018,
+            clearLoginStatusFn: 0x06d6_50e4,
+            getCurrentSceneFn: 0x0181_d0d0
+        )
         let jsonData = Data(RuntimeOffsetProfile.sampleJSONTemplate.utf8)
         let decodedFromJSON = try RuntimeOffsetProfile.decode(from: jsonData)
-        XCTAssertEqual(decodedFromJSON.version, "2.7.91")
-        XCTAssertEqual(decodedFromJSON.build, "76")
-        XCTAssertEqual(decodedFromJSON.unityUUID, "386e1e29-f538-38c5-84d3-40427d3e6eb1")
-        XCTAssertEqual(decodedFromJSON.il2cppOffsets, IL2CPPOffsetSet.builtIn2791)
+        XCTAssertEqual(decodedFromJSON.version, "2.8.01")
+        XCTAssertEqual(decodedFromJSON.build, "84")
+        XCTAssertEqual(decodedFromJSON.unityUUID, "b1a0ac2c-9e83-3243-ba8d-05642d1993e7")
+        XCTAssertEqual(decodedFromJSON.il2cppOffsets, expected2801Offsets)
+        XCTAssertEqual(decodedFromJSON.fieldOffsets, IL2CPPFieldOffsetSet.builtIn2791)
 
         // 2. Emit binary `ABRuntimeProfile.plist` and re-decode from plist directly!
         let plistData = try decodedFromJSON.encodeToRuntimeProfilePlistData()
         let decodedFromPlist = try RuntimeOffsetProfile.decode(from: plistData)
-        XCTAssertEqual(decodedFromPlist.version, "2.7.91")
-        XCTAssertEqual(decodedFromPlist.build, "76")
+        XCTAssertEqual(decodedFromPlist.version, "2.8.01")
+        XCTAssertEqual(decodedFromPlist.build, "84")
         XCTAssertEqual(decodedFromPlist.unityUUID, decodedFromJSON.unityUUID)
-        XCTAssertEqual(decodedFromPlist.il2cppOffsets, IL2CPPOffsetSet.builtIn2791)
-        XCTAssertEqual(decodedFromPlist.unityTextSize, 0x099f_7a28)
+        XCTAssertEqual(decodedFromPlist.il2cppOffsets, expected2801Offsets)
+        XCTAssertEqual(decodedFromPlist.fieldOffsets, IL2CPPFieldOffsetSet.builtIn2791)
+        XCTAssertEqual(decodedFromPlist.unityTextSize, 0x09b4_72e4)
 
         // 3. Reject invalid UUID or half-specified __text digest.
         let badJSON = Data("""
@@ -202,7 +220,12 @@ final class IL2CPPAndOptionsTests: XCTestCase {
 
         let session = try engine.openInputSession(at: inputIPA)
         let host = try engine.inspectHost(session: session)
-        let matchResult = try engine.matchCompatibility(for: host, verifiedKits: kits, inputSession: session)
+        let matchResult = try engine.matchCompatibility(
+            for: host,
+            verifiedKits: kits,
+            customProfiles: [kitCtx.runtimeProfile],
+            inputSession: session
+        )
         guard case .matched(let config) = matchResult else {
             return XCTFail("Expected match")
         }
@@ -335,38 +358,103 @@ final class IL2CPPAndOptionsTests: XCTestCase {
         XCTAssertTrue(name.hasSuffix("-unsigned.ipa"))
     }
 
-    func testKnownBaseline2791WithWrongUUIDNeverFallsBackToAutoAdaptAndSelfCheckRejectsNonBaseline() throws {
+    func testUniversalAutoAdaptationEndToEndAndSelfCheckWithoutLegacyBaseline() throws {
         let kitCtx = try SyntheticIPABuilder.createSyntheticKitEngine(in: tempDir)
         let engine = kitCtx.engine
         let kits = kitCtx.verifiedKits
         let manifest = kitCtx.manifest
 
-        // 1. Claims to be 2.7.91 / build 76, but UnityFramework UUID is altered -> must NOT invoke Tier 3 auto-adapt!
-        var cfg = SyntheticIPABuilder.Configuration()
-        cfg.version = "2.7.91"
-        cfg.build = "76"
-        cfg.overrideUnityUUID = "99999999-8888-7777-6666-555555555555"
-        let tampered2791 = tempDir.appendingPathComponent("tampered-2.7.91.ipa")
-        try SyntheticIPABuilder.createSyntheticIPA(at: tampered2791, manifest: manifest, config: cfg)
+        // 1. Real-shaped future v29.1 IPA (no external `--profile`) must succeed via universal auto-adaptation & self-check.
+        let fixture = try SyntheticIL2CPPFixture.build(
+            useChainedFixups: true,
+            networkConfigStringFields: 12,
+            networkConfigDevOffsetOverride: nil,
+            networkConfigSizeOverride: nil,
+            emitAmbiguousDoubleIntersect: false,
+            emitDuplicateNetworkerSlotInDataConst: false,
+            sdkInterfaceSizeOverride: 0xe0,
+            typeDefStride: 92,
+            useSharedObjectSingleton: true,
+            shiftHostAndSDKMetaFields: true
+        )
+        var autoCfg = SyntheticIPABuilder.Configuration()
+        autoCfg.version = "2.9.01"
+        autoCfg.build = "95"
+        autoCfg.customUnityFrameworkData = fixture.unityFramework
+        autoCfg.customGlobalMetadataData = fixture.globalMetadata
+        let autoIPA = tempDir.appendingPathComponent("arknights-2.9.01-auto.ipa")
+        try SyntheticIPABuilder.createSyntheticIPA(at: autoIPA, manifest: manifest, config: autoCfg)
 
-        let host = try engine.inspectHost(at: tampered2791)
+        let (checkedHost, checkReport) = try engine.selfCheckAutoResolver(ipaURL: autoIPA)
+        XCTAssertEqual(checkedHost.version, "2.9.01")
+        XCTAssertTrue(checkReport.isConfirmedCompatible)
+        XCTAssertEqual(checkReport.profile?.il2cppOffsets, fixture.expectedOffsets)
+        XCTAssertEqual(checkReport.profile?.fieldOffsets?.sdkInterfaceSDKMeta, 0xd0)
+
+        let session = try engine.openInputSession(at: autoIPA)
+        let host = try engine.inspectHost(session: session)
         let matchResult = try engine.matchCompatibility(
             for: host,
             verifiedKits: kits,
             options: PatchOptions(applyCustomBiliIcons: true, enableAutoAdaptation: true),
-            sourceIPAURL: tampered2791
+            sourceIPAURL: autoIPA,
+            inputSession: session
         )
-        guard case .incompatible(let report) = matchResult else {
-            return XCTFail("Known baseline version with mismatched UUID must be rejected as incompatible")
+        guard case .matched(let config) = matchResult else {
+            return XCTFail("Expected universal auto-adaptation match for synthetic 2.9.01 IPA, got: \(matchResult)")
         }
-        XCTAssertFalse(report.autoAdaptationAttempted)
+        XCTAssertEqual(config.adaptationMode, .autoResolved)
 
-        // 2. selfCheckAutoResolver on non-baseline IPA must fail cleanly before comparing against 2.7.91 offsets.
-        XCTAssertThrowsError(try engine.selfCheckAutoResolver(ipaURL: tampered2791)) { err in
+        let outDir = tempDir.appendingPathComponent("auto-e2e-out", isDirectory: true)
+        let result = try engine.applyPatch(
+            configuration: config,
+            sourceIPAURL: autoIPA,
+            workingDirectory: outDir,
+            inputSession: session
+        )
+        XCTAssertEqual(result.adaptationMode, .autoResolved)
+        XCTAssertTrue(result.zipCRCVerified)
+
+        let outReader = try Zip64Reader(url: result.outputURL)
+        let runtimePlistData = try outReader.readData(named: "Payload/Arknights.app/ABRuntimeProfile.plist")
+        let rtProfile = try RuntimeOffsetProfile.decode(from: runtimePlistData)
+        XCTAssertEqual(rtProfile.version, "2.9.01")
+        XCTAssertEqual(rtProfile.il2cppOffsets, fixture.expectedOffsets)
+        XCTAssertEqual(rtProfile.fieldOffsets?.sdkInterfaceSDKMeta, 0xd0)
+        XCTAssertEqual(rtProfile.fieldOffsets?.networkerOverrideConfigs, 0x60)
+
+        let patchedPlistData = try outReader.readData(named: "Payload/Arknights.app/Info.plist")
+        let plist = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: patchedPlistData, options: [], format: nil) as? [String: Any]
+        )
+        XCTAssertEqual(plist["CFBundleShortVersionString"] as? String, "2.9.01")
+        let u8 = try XCTUnwrap(plist["U8SDK"] as? [String: Any])
+        XCTAssertEqual(u8["Channel"] as? Int, 2)
+
+        // 2. Encrypted IPA must fail prerequisites cleanly without invoking auto-adaptation.
+        var encryptedCfg = SyntheticIPABuilder.Configuration()
+        encryptedCfg.encryptMainBinary = true
+        let encryptedIPA = tempDir.appendingPathComponent("encrypted-host.ipa")
+        try SyntheticIPABuilder.createSyntheticIPA(at: encryptedIPA, manifest: manifest, config: encryptedCfg)
+
+        let encHost = try engine.inspectHost(at: encryptedIPA)
+        let encMatch = try engine.matchCompatibility(
+            for: encHost,
+            verifiedKits: kits,
+            options: PatchOptions(applyCustomBiliIcons: true, enableAutoAdaptation: true),
+            sourceIPAURL: encryptedIPA
+        )
+        guard case .incompatible(let encReport) = encMatch else {
+            return XCTFail("Encrypted IPA must be rejected as incompatible")
+        }
+        XCTAssertFalse(encReport.autoAdaptationAttempted)
+        XCTAssertTrue(encReport.isEncrypted)
+
+        XCTAssertThrowsError(try engine.selfCheckAutoResolver(ipaURL: encryptedIPA)) { err in
             guard case PatchError.autoResolutionFailed(let msg) = err else {
                 return XCTFail("Expected autoResolutionFailed, got \(err)")
             }
-            XCTAssertTrue(msg.contains("原版基准包"))
+            XCTAssertTrue(msg.contains("前置条件"))
         }
     }
 

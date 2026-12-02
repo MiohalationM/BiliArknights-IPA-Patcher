@@ -123,7 +123,7 @@ public struct PatchApplicator: Sendable {
         let preflightMismatches: [CompatibilityMismatch]
         switch configuration.adaptationMode {
         case .builtInVerified:
-            preflightMismatches = matcher.evaluateMismatches(host: freshHostProfile, manifest: manifest)
+            throw PatchError.invalidCustomProfile("已停用旧版静态基准模式，请使用自动适配或显式偏移配置")
         case .manualCustomProfile, .autoResolved:
             guard let rtProfile = configuration.runtimeOffsetProfile else {
                 throw PatchError.invalidCustomProfile("缺少对应的运行时偏移配置文件")

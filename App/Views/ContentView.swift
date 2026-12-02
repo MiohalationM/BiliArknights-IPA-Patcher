@@ -198,8 +198,8 @@ struct ContentView: View {
 
     private var appVersionSummary: String {
         let info = Bundle.main.infoDictionary
-        let version = (info?["CFBundleShortVersionString"] as? String) ?? "1.1.2"
-        let build = (info?["CFBundleVersion"] as? String) ?? "17"
+        let version = (info?["CFBundleShortVersionString"] as? String) ?? "1.2.0"
+        let build = (info?["CFBundleVersion"] as? String) ?? "18"
         return "\(version) (Build \(build))"
     }
 

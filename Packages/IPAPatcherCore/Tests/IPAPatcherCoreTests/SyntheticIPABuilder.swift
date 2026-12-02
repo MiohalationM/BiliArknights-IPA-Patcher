@@ -11,6 +11,7 @@ enum SyntheticIPABuilder {
         let profile: TrustedPatchProfile
         let verifiedKits: [VerifiedPatchKit]
         let manifest: PatchKitManifest
+        let runtimeProfile: RuntimeOffsetProfile
     }
 
     /// Creates a self-contained synthetic patch kit on disk (with valid arm64 Mach-O dylibs,
@@ -24,10 +25,10 @@ enum SyntheticIPABuilder {
         let bridgeData = makeThinMachO64(uuidString: "aaaaaaaa-1111-2222-3333-444444444444")
         let carrierData = makeThinMachO64(uuidString: "bbbbbbbb-1111-2222-3333-444444444444")
         let rtProfile = RuntimeOffsetProfile(
-            name: "Synthetic 2.7.91",
+            name: "Synthetic 2.8.01",
             revision: BuiltInKitRepository.activeRevision,
-            version: BuiltInKitRepository.activeVersion,
-            build: BuiltInKitRepository.activeBuild,
+            version: "2.8.01",
+            build: "84",
             unityUUID: "386e1e29-f538-38c5-84d3-40427d3e6eb1",
             unityTextSize: nil,
             unityTextSHA256: nil,
@@ -98,13 +99,14 @@ enum SyntheticIPABuilder {
             engine: engine,
             profile: profile,
             verifiedKits: verifiedKits,
-            manifest: verifiedKits[0].manifest
+            manifest: verifiedKits[0].manifest,
+            runtimeProfile: rtProfile
         )
     }
     struct Configuration {
         var bundleID: String = "com.hypergryph.arknights"
-        var version: String = "2.7.91"
-        var build: String = "76"
+        var version: String = "2.8.01"
+        var build: String = "84"
         var appFolderName: String = "Arknights.app"
         var encryptMainBinary: Bool = false
         var makeFatUnityBinary: Bool = false
@@ -113,6 +115,8 @@ enum SyntheticIPABuilder {
         var preInjectBridge: Bool = false
         var includeStoreSignatures: Bool = true
         var extraResourceBytes: Int = 256 * 1024
+        var customUnityFrameworkData: Data? = nil
+        var customGlobalMetadataData: Data? = nil
     }
 
     /// Builds a valid 64-bit thin Mach-O binary (`arm64` by default) with `LC_UUID` and `LC_ENCRYPTION_INFO_64`.
@@ -262,33 +266,37 @@ enum SyntheticIPABuilder {
 
             let binaryData: Data
             if isUnity {
-                // Exact r3 UnityFramework header: ncmds=0x61 (97), sizeofcmds=0x2ad8 (10968),
-                // so offset 16 holds `61000000d82a0000` and offset 11000 (= 32 + 10968) holds 72 zero bytes!
-                var unity = makeThinMachO64(
-                    uuidString: uuid,
-                    cryptid: cryptid,
-                    targetNcmds: 0x61,
-                    targetSizeOfCmds: 0x2ad8,
-                    trailingZeroBytes: 4096
-                )
-                if config.corruptHeaderGap {
-                    unity[11000] = 0xAA
-                }
-                if config.preInjectBridge {
-                    unity = try MachODylibInjector.inject(
-                        dylibLoadPath: "@executable_path/Frameworks/ABLoginBridge.dylib",
-                        into: unity,
-                        binaryPath: actualPath
-                    ).data
-                }
-                if config.makeFatUnityBinary {
-                    let secondSlice = makeThinMachO64(uuidString: uuid, cpuType: MachOSliceInfo.cpuTypeX86_64)
-                    binaryData = makeFat32(slices: [
-                        (MachOSliceInfo.cpuTypeARM64, unity),
-                        (MachOSliceInfo.cpuTypeX86_64, secondSlice)
-                    ])
+                if let customUnity = config.customUnityFrameworkData {
+                    binaryData = customUnity
                 } else {
-                    binaryData = unity
+                    // Exact UnityFramework header layout: ncmds=0x61 (97), sizeofcmds=0x2ad8 (10968),
+                    // so offset 16 holds `61000000d82a0000` and offset 11000 (= 32 + 10968) holds 72 zero bytes.
+                    var unity = makeThinMachO64(
+                        uuidString: uuid,
+                        cryptid: cryptid,
+                        targetNcmds: 0x61,
+                        targetSizeOfCmds: 0x2ad8,
+                        trailingZeroBytes: 4096
+                    )
+                    if config.corruptHeaderGap {
+                        unity[11000] = 0xAA
+                    }
+                    if config.preInjectBridge {
+                        unity = try MachODylibInjector.inject(
+                            dylibLoadPath: "@executable_path/Frameworks/ABLoginBridge.dylib",
+                            into: unity,
+                            binaryPath: actualPath
+                        ).data
+                    }
+                    if config.makeFatUnityBinary {
+                        let secondSlice = makeThinMachO64(uuidString: uuid, cpuType: MachOSliceInfo.cpuTypeX86_64)
+                        binaryData = makeFat32(slices: [
+                            (MachOSliceInfo.cpuTypeARM64, unity),
+                            (MachOSliceInfo.cpuTypeX86_64, secondSlice)
+                        ])
+                    } else {
+                        binaryData = unity
+                    }
                 }
             } else {
                 binaryData = makeThinMachO64(uuidString: uuid, cryptid: cryptid)
@@ -301,14 +309,20 @@ enum SyntheticIPABuilder {
             )
         }
 
-        // Synthetic plaintext Unity global-metadata.dat (magic 0xFAB11BAF, version 29)
-        var metadataHeader = Data()
-        appendUInt32LE(&metadataHeader, 0xFAB1_1BAF)
-        appendUInt32LE(&metadataHeader, 29)
-        metadataHeader.append(Data(count: 256))
+        // Unity global-metadata.dat (either full synthetic table or minimal plaintext header).
+        let metadataData: Data
+        if let customMeta = config.customGlobalMetadataData {
+            metadataData = customMeta
+        } else {
+            var metadataHeader = Data()
+            appendUInt32LE(&metadataHeader, 0xFAB1_1BAF)
+            appendUInt32LE(&metadataHeader, 29)
+            metadataHeader.append(Data(count: 256))
+            metadataData = metadataHeader
+        }
         try writer.writeDeflatedEntry(
             name: appRoot + "Data/Managed/Metadata/global-metadata.dat",
-            data: metadataHeader,
+            data: metadataData,
             externalAttributes: 0o100644 << 16
         )
 

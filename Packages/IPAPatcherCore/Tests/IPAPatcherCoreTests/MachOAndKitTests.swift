@@ -162,13 +162,13 @@ final class MachOAndKitTests: XCTestCase {
         let kits = kitCtx.verifiedKits
         let manifest = kitCtx.manifest
 
-        // 1. Exact matching IPA + IL2CPP metadata probe
+        // 1. Exact matching IPA (via explicit profile) + IL2CPP metadata probe
         let matchingIPA = tempDir.appendingPathComponent("matching.ipa")
         try SyntheticIPABuilder.createSyntheticIPA(at: matchingIPA, manifest: manifest)
         let host = try engine.inspectHost(at: matchingIPA)
         XCTAssertEqual(host.bundleID, "com.hypergryph.arknights")
-        XCTAssertEqual(host.version, "2.7.91")
-        XCTAssertEqual(host.build, "76")
+        XCTAssertEqual(host.version, "2.8.01")
+        XCTAssertEqual(host.build, "84")
         XCTAssertFalse(host.isEncrypted)
         XCTAssertEqual(host.binaries.count, 6)
         XCTAssertEqual(host.il2cppProbe?.hasGlobalMetadata, true)
@@ -176,18 +176,22 @@ final class MachOAndKitTests: XCTestCase {
         XCTAssertEqual(host.il2cppProbe?.globalMetadataVersion, 29)
         XCTAssertEqual(host.il2cppProbe?.detectedInjectedBridge, false)
 
-        let matchResult = try engine.matchCompatibility(for: host, verifiedKits: kits)
+        let matchResult = try engine.matchCompatibility(
+            for: host,
+            verifiedKits: kits,
+            customProfiles: [kitCtx.runtimeProfile]
+        )
         guard case .matched(let config) = matchResult else {
             return XCTFail("Expected exact match")
         }
         XCTAssertEqual(config.manifest.revision, "7.5-2.7.91-bridge-carrier-r7")
 
-        // 2. Incompatible IPA with multiple mismatches simultaneously
+        // 2. Incompatible IPA (encrypted + wrong bundleID) — must NOT emit legacy version/build mismatches!
         var badConfig = SyntheticIPABuilder.Configuration()
-        badConfig.version = "2.8.01"
-        badConfig.build = "88"
+        badConfig.bundleID = "com.other.game"
+        badConfig.version = "2.9.99"
+        badConfig.build = "199"
         badConfig.encryptMainBinary = true
-        badConfig.overrideUnityUUID = "11111111-2222-3333-4444-555555555555"
 
         let badIPA = tempDir.appendingPathComponent("mismatch.ipa")
         try SyntheticIPABuilder.createSyntheticIPA(at: badIPA, manifest: manifest, config: badConfig)
@@ -197,13 +201,14 @@ final class MachOAndKitTests: XCTestCase {
         guard case .incompatible(let report) = badMatch else {
             return XCTFail("Expected incompatibility report")
         }
-        XCTAssertEqual(report.actualVersion, "2.8.01")
-        XCTAssertEqual(report.actualBuild, "88")
+        XCTAssertEqual(report.actualVersion, "2.9.99")
+        XCTAssertEqual(report.actualBuild, "199")
         XCTAssertTrue(report.isEncrypted)
+        XCTAssertFalse(report.autoAdaptationAttempted)
         let kinds = Set(report.mismatches.map(\.kind))
         XCTAssertTrue(kinds.contains(.encryptedBinary))
-        XCTAssertTrue(kinds.contains(.version))
-        XCTAssertTrue(kinds.contains(.build))
-        XCTAssertTrue(kinds.contains(.binaryUUID))
+        XCTAssertTrue(kinds.contains(.bundleID))
+        XCTAssertFalse(kinds.contains(.version))
+        XCTAssertFalse(kinds.contains(.build))
     }
 }

@@ -35,11 +35,11 @@ struct HeroActionCard: View {
                     Text("正在准备内置补丁组件…")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
-                } else if let kit = builtInKit {
+                } else if builtInKit != nil {
                     Circle()
                         .fill(Color.green)
                         .frame(width: 7, height: 7)
-                    Text("补丁就绪 · 内置 \(kit.manifest.version)，新版通过兼容校验后可自动适配")
+                    Text("补丁就绪 · 本机自动适配官服砸壳 IPA")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

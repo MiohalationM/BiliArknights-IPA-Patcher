@@ -854,31 +854,45 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
         """
         {
           "schema": 1,
-          "name": "明日方舟 2.7.91 (build 76) 基准示例",
-          "revision": "7.5-2.7.91-manual-sample",
+          "name": "明日方舟 2.8.01 (build 84) 适配示例",
+          "revision": "7.5-2.8.01-auto-il2cpp",
           "bundleID": "com.hypergryph.arknights",
-          "version": "2.7.91",
-          "build": "76",
-          "unityUUID": "386e1e29-f538-38c5-84d3-40427d3e6eb1",
-          "unityTextSize": "0x99f7a28",
-          "unityTextSHA256": "ef43071f7010d6c429f34bd4b9dd3e347941db43dfd3b47913e146fe98f67443",
+          "version": "2.8.01",
+          "build": "84",
+          "unityUUID": "b1a0ac2c-9e83-3243-ba8d-05642d1993e7",
+          "unityTextSize": "0x9b472e4",
+          "unityTextSHA256": "22346f9d2c6c327dfc769d472691f75728ac0992c7982fbf8b761a3dcd14c7b0",
           "il2cppOffsets": {
-            "sdkInterfaceClassSlot": "0xb9a5e38",
-            "sdkExternalToolsClassSlot": "0xb99d618",
-            "sdkMetaClassSlot": "0xb99d6c0",
-            "networkerTypeSlot": "0xba1cc48",
-            "networkerExpectedClass": "0x6049b80",
-            "gameFlowClassSlot": "0xb98f408",
-            "getNetworkConfigFn": "0x77ad3ac",
-            "overrideNetworkOptionsFn": "0x77ad968",
-            "createStringFn": "0x7dcaf48",
-            "internalSDKMetaFn": "0x6c5aff4",
-            "sdkMetaCtorFn": "0x6c62a84",
-            "clearAuthStatusFn": "0x6c5c478",
-            "clearLoginStatusFn": "0x6c5c53c",
-            "getCurrentSceneFn": "0x18178d4"
+            "sdkInterfaceClassSlot": "0xbb439e0",
+            "sdkExternalToolsClassSlot": "0xbb3b100",
+            "sdkMetaClassSlot": "0xbb3b1b0",
+            "networkerTypeSlot": "0xbbbbe50",
+            "networkerExpectedClass": "0x613ab84",
+            "gameFlowClassSlot": "0xbb2cc08",
+            "getNetworkConfigFn": "0x78d2640",
+            "overrideNetworkOptionsFn": "0x78d29fc",
+            "createStringFn": "0x7efa608",
+            "internalSDKMetaFn": "0x6d639ec",
+            "sdkMetaCtorFn": "0x6d6c7ec",
+            "clearAuthStatusFn": "0x6d65018",
+            "clearLoginStatusFn": "0x6d650e4",
+            "getCurrentSceneFn": "0x181d0d0"
           },
-          "notes": "可替换为未来新版本的 Unity UUID 与 14 项 IL2CPP 偏移，无需更新 App。"
+          "fieldOffsets": {
+            "sdkInterfaceInstance": "0x0",
+            "sdkInterfaceIsNativePlugin": "0xb8",
+            "sdkInterfaceSDKMeta": "0xc0",
+            "sdkExternalToolsInstance": "0x10",
+            "sdkExternalToolsPlugin": "0x18",
+            "networkerOverrideConfigs": "0x48",
+            "sdkMetaAppID": "0x10",
+            "sdkMetaAppKey": "0x18",
+            "sdkMetaChannel": "0x20",
+            "sdkMetaWorldId": "0x28",
+            "sdkMetaExtension": "0x30",
+            "sdkMetaAppCode": "0x38"
+          },
+          "notes": "可通过 ipa-patcher-cli self-check 或 --profile 在 macOS 命令行离线使用。"
         }
         """
     }
@@ -904,7 +918,7 @@ public enum AdaptationMode: String, Sendable, Hashable, Codable {
     public var detailTitle: String {
         switch self {
         case .builtInVerified:
-            return "内置已验证版本 (2.7.91)"
+            return "历史内置配置"
         case .manualCustomProfile:
             return "手工导入配置文件"
         case .autoResolved:

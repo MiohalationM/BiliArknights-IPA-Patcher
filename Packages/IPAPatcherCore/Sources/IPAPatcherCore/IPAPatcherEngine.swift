@@ -2,7 +2,7 @@ import Foundation
 
 /// High-level facade exposing the three core entries of `IPAPatcherCore`:
 /// 1. `inspectHost(at:)` / `inspectHost(session:)` — Host IPA identification
-/// 2. `matchCompatibility(for:...)` — 3-tier compatibility matching (manual > built-in > confirmed auto IL2CPP)
+/// 2. `matchCompatibility(for:...)` — 2-tier compatibility matching (explicit `--profile` > universal on-device IL2CPP auto-adaptation)
 /// 3. `applyPatch(configuration:...)` — Unified preflight, streaming repackage & output verification
 public struct IPAPatcherEngine: Sendable {
     public let profiles: [TrustedPatchProfile]
@@ -108,7 +108,7 @@ public struct IPAPatcherEngine: Sendable {
         try inspector.inspect(session: session, options: options, onProgress: onProgress)
     }
 
-    /// Entry 2: 3-Tier Compatibility Matching.
+    /// Entry 2: 2-Tier Compatibility Matching.
     public func matchCompatibility(
         for host: HostIPAProfile,
         verifiedKits: [VerifiedPatchKit],
@@ -182,58 +182,36 @@ public struct IPAPatcherEngine: Sendable {
         )
     }
 
-    /// Runs `IL2CPPAutoResolver` blind against a verified 2.7.91 / build 76 baseline IPA
-    /// and compares all 14 offsets against the built-in 2.7.91/76 ground truth.
-    /// Confirms the input truly IS the 2.7.91 / build 76 baseline before computing 14-offset parity.
+    /// Runs `IL2CPPAutoResolver` against any unencrypted official Arknights IPA
+    /// and returns the host profile alongside the full auto-resolution & ABI verification report.
     public func selfCheckAutoResolver(
         ipaURL: URL,
         onStatus: (@Sendable (String) -> Void)? = nil
-    ) throws -> (host: HostIPAProfile, report: IL2CPPAutoResolutionReport, comparisons: [IL2CPPOffsetComparison]) {
+    ) throws -> (host: HostIPAProfile, report: IL2CPPAutoResolutionReport) {
         let verifiedKits = try verifyConfiguredKits()
-        guard let baselineKit = verifiedKits.first else {
-            throw PatchError.missingBuiltInKit("缺少内置 2.7.91 基准包")
+        guard let baseKit = verifiedKits.first else {
+            throw PatchError.missingBuiltInKit("缺少内置补丁载体组件")
         }
 
-        onStatus?("正在识别 IPA 并核对是否属于 2.7.91 / build 76 基准包…")
+        onStatus?("正在识别 IPA 并检查自动适配前置条件…")
         let session = try openInputSession(at: ipaURL)
         let host = try inspector.inspect(session: session, options: .default)
 
-        let baselineMismatches = matcher.evaluateMismatches(host: host, manifest: baselineKit.manifest)
-        if !baselineMismatches.isEmpty {
-            let reason = baselineMismatches.first.map { "\($0.fieldLabel)：期望 \($0.expected)，实际 \($0.actual)" }
-                ?? "版本或二进制 UUID 与基准不一致"
+        let prereqMismatches = matcher.evaluateHostPrerequisites(
+            host: host,
+            expectedBundleID: baseKit.manifest.bundleID,
+            expectedAppRoot: baseKit.manifest.appRoot
+        )
+        if !prereqMismatches.isEmpty {
+            let reason = prereqMismatches.first.map { "\($0.fieldLabel)：期望 \($0.expected)，实际 \($0.actual)" }
+                ?? "未满足自动适配前置条件"
             throw PatchError.autoResolutionFailed(
-                "所选 IPA 不是 \(baselineKit.manifest.version) (build \(baselineKit.manifest.build)) 原版基准包，无法与 2.7.91 真值逐项对照（\(reason)）"
+                "所选 IPA 不满足自动适配前置条件（\(reason)）"
             )
         }
 
         let resolver = IL2CPPAutoResolver()
         let report = try resolver.resolve(session: session, hostProfile: host, onProgress: onStatus)
-
-        let resolvedOffsets: IL2CPPOffsetSet
-        if let profile = report.profile {
-            resolvedOffsets = profile.il2cppOffsets
-        } else {
-            let byKey = Dictionary(uniqueKeysWithValues: report.items.map { ($0.key, $0.rva) })
-            resolvedOffsets = IL2CPPOffsetSet(
-                sdkInterfaceClassSlot: byKey["sdkInterfaceClassSlot"] ?? 0,
-                sdkExternalToolsClassSlot: byKey["sdkExternalToolsClassSlot"] ?? 0,
-                sdkMetaClassSlot: byKey["sdkMetaClassSlot"] ?? 0,
-                networkerTypeSlot: byKey["networkerTypeSlot"] ?? 0,
-                networkerExpectedClass: byKey["networkerExpectedClass"] ?? 0,
-                gameFlowClassSlot: byKey["gameFlowClassSlot"] ?? 0,
-                getNetworkConfigFn: byKey["getNetworkConfigFn"] ?? 0,
-                overrideNetworkOptionsFn: byKey["overrideNetworkOptionsFn"] ?? 0,
-                createStringFn: byKey["createStringFn"] ?? 0,
-                internalSDKMetaFn: byKey["internalSDKMetaFn"] ?? 0,
-                sdkMetaCtorFn: byKey["sdkMetaCtorFn"] ?? 0,
-                clearAuthStatusFn: byKey["clearAuthStatusFn"] ?? 0,
-                clearLoginStatusFn: byKey["clearLoginStatusFn"] ?? 0,
-                getCurrentSceneFn: byKey["getCurrentSceneFn"] ?? 0
-            )
-        }
-
-        let comparisons = IL2CPPAutoResolver.compare(resolved: resolvedOffsets, against: .builtIn2791)
-        return (host, report, comparisons)
+        return (host, report)
     }
 }

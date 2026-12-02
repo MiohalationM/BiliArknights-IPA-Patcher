@@ -1,17 +1,20 @@
 # 配置结构说明（`RuntimeOffsetProfile`）
 
-从 `v1.1.1` 起，iOS App 已内置 `2.7.91` 已验证基准，并对新版官服砸壳 IPA 默认开启本机 IL2CPP 自动适配，因此 App 界面内不再提供手工配置文件导入入口。
+从 `v1.2.0` 起，iOS App 对所有官服已砸壳 IPA **统一使用本机 IL2CPP 自动适配**，不再内置或依赖过时的固定游戏版本基准；日常在 iPhone / iPad 上直接导入砸壳 IPA 即可完成解析、校验与打包。
 
 若需在 macOS 上通过命令行工具 `ipa-patcher-cli` 显式传入外部 `.json` 或 `.plist` 配置（例如离线验证或调试特殊构建），可参考下方的 `RuntimeOffsetProfile`（`schema = 1`）格式说明。
 
-> CLI 匹配优先级：**① `--profile` 显式配置** → **② 内置已验证基准（2.7.91）** → **③ 本机自动定位（IL2CPP）**（可传 `--no-auto` 关闭自动定位）。
+> CLI 匹配优先级：**① `--profile` 显式配置** → **② 本机自动定位（IL2CPP）**（可传 `--no-auto` 关闭自动定位）。
 
 ---
 
 ## 一、CLI 使用方式
 
 ```bash
-# 查看 CLI 兼容性匹配结果（使用外部配置）
+# 直接在本机自检任意官服砸壳 IPA 的 IL2CPP 自动适配结果
+swift run --package-path Packages/IPAPatcherCore ipa-patcher-cli self-check <input.ipa>
+
+# 使用外部配置查看匹配结果
 swift run --package-path Packages/IPAPatcherCore ipa-patcher-cli match <input.ipa> --profile <profile.json>
 
 # 使用外部配置执行修补打包
@@ -22,34 +25,34 @@ swift run --package-path Packages/IPAPatcherCore ipa-patcher-cli patch <input.ip
 
 ## 二、JSON 配置文件格式（`schema = 1`）
 
-数值偏移字段同时兼容 **十六进制字符串（推荐，如 `"0xb9a5e38"`）** 与 **非负十进制整数**。
+数值偏移字段同时兼容 **十六进制字符串（推荐，如 `"0xbb439e0"`）** 与 **非负十进制整数**。以下示例取自《明日方舟》`2.8.01 (Build 84)` 实测自动解析结果：
 
 ```json
 {
   "schema": 1,
-  "name": "明日方舟 2.7.91 (build 76) 基准示例",
-  "revision": "7.5-2.7.91-manual-sample",
+  "name": "明日方舟 2.8.01 (build 84) 适配示例",
+  "revision": "7.5-2.8.01-auto-il2cpp",
   "bundleID": "com.hypergryph.arknights",
-  "version": "2.7.91",
-  "build": "76",
-  "unityUUID": "386e1e29-f538-38c5-84d3-40427d3e6eb1",
-  "unityTextSize": "0x99f7a28",
-  "unityTextSHA256": "ef43071f7010d6c429f34bd4b9dd3e347941db43dfd3b47913e146fe98f67443",
+  "version": "2.8.01",
+  "build": "84",
+  "unityUUID": "b1a0ac2c-9e83-3243-ba8d-05642d1993e7",
+  "unityTextSize": "0x9b472e4",
+  "unityTextSHA256": "22346f9d2c6c327dfc769d472691f75728ac0992c7982fbf8b761a3dcd14c7b0",
   "il2cppOffsets": {
-    "sdkInterfaceClassSlot": "0xb9a5e38",
-    "sdkExternalToolsClassSlot": "0xb99d618",
-    "sdkMetaClassSlot": "0xb99d6c0",
-    "networkerTypeSlot": "0xba1cc48",
-    "networkerExpectedClass": "0x6049b80",
-    "gameFlowClassSlot": "0xb98f408",
-    "getNetworkConfigFn": "0x77ad3ac",
-    "overrideNetworkOptionsFn": "0x77ad968",
-    "createStringFn": "0x7dcaf48",
-    "internalSDKMetaFn": "0x6c5aff4",
-    "sdkMetaCtorFn": "0x6c62a84",
-    "clearAuthStatusFn": "0x6c5c478",
-    "clearLoginStatusFn": "0x6c5c53c",
-    "getCurrentSceneFn": "0x18178d4"
+    "sdkInterfaceClassSlot": "0xbb439e0",
+    "sdkExternalToolsClassSlot": "0xbb3b100",
+    "sdkMetaClassSlot": "0xbb3b1b0",
+    "networkerTypeSlot": "0xbbbbe50",
+    "networkerExpectedClass": "0x613ab84",
+    "gameFlowClassSlot": "0xbb2cc08",
+    "getNetworkConfigFn": "0x78d2640",
+    "overrideNetworkOptionsFn": "0x78d29fc",
+    "createStringFn": "0x7efa608",
+    "internalSDKMetaFn": "0x6d639ec",
+    "sdkMetaCtorFn": "0x6d6c7ec",
+    "clearAuthStatusFn": "0x6d65018",
+    "clearLoginStatusFn": "0x6d650e4",
+    "getCurrentSceneFn": "0x181d0d0"
   },
   "fieldOffsets": {
     "sdkInterfaceInstance": "0x0",
@@ -65,7 +68,7 @@ swift run --package-path Packages/IPAPatcherCore ipa-patcher-cli patch <input.ip
     "sdkMetaExtension": "0x30",
     "sdkMetaAppCode": "0x38"
   },
-  "notes": "可选备注信息"
+  "notes": "可通过 ipa-patcher-cli self-check 或 --profile 在 macOS 命令行离线使用。"
 }
 ```
 
@@ -87,7 +90,7 @@ swift run --package-path Packages/IPAPatcherCore ipa-patcher-cli patch <input.ip
 | `unityTextSize` | 否（需与 `unityTextSHA256` 成对） | `UnityFramework` `__TEXT.__text` 节大小。与 `unityTextSHA256` 必须 **同时提供** 或 **同时省略/置空**；同时提供时，导出前即会执行预检（不匹配直接拦截），同时省略时仅按 `unityUUID` 校验 |
 | `unityTextSHA256` | 否（需与 `unityTextSize` 成对） | `UnityFramework` `__TEXT.__text` 节 64 位小写 SHA-256；必须与 `unityTextSize` 成对提供或同时省略 |
 | `il2cppOffsets` | **是** | 包含下方全部 14 项相对 `UnityFramework` 镜像基址的 RVA 偏移 |
-| `fieldOffsets` | 否（自动适配时必现） | 包含下方 12 项 C# 成员字段字节偏移；手工 JSON 省略时沿用 `2.7.91` 默认值，本机 IL2CPP 自动适配会自动解析全部 12 项并写入产物 `ABRuntimeProfile.plist` |
+| `fieldOffsets` | 否（自动适配时必现） | 包含下方 12 项 C# 成员字段字节偏移；本机 IL2CPP 自动适配会自动解析全部 12 项并写入产物 `ABRuntimeProfile.plist` |
 | `notes` | 否 | 可选备注 |
 
 ---
@@ -98,27 +101,27 @@ swift run --package-path Packages/IPAPatcherCore ipa-patcher-cli patch <input.ip
 
 ### A. 6 项全局槽位 / 指针校验
 
-| 键名 | 必需 | 含义 | 2.7.91/76 真值 |
+| 键名 | 必需 | 含义 | 2.8.01 (Build 84) 参考值 |
 | --- | --- | --- | --- |
-| `sdkInterfaceClassSlot` | **是** | `U8.SDK.U8SDKInterface` 的全局 `Il2CppClass*`（`TypeInfo`）槽位 | `0xb9a5e38` |
-| `sdkExternalToolsClassSlot` | **是** | `U8.SDK.SDKExternalTools` 的全局 `Il2CppClass*`（`TypeInfo`）槽位 | `0xb99d618` |
-| `sdkMetaClassSlot` | **是** | `U8.SDK.SDKMeta` 的全局 `Il2CppClass*`（`TypeInfo`）槽位 | `0xb99d6c0` |
-| `networkerTypeSlot` | **是** | `Singleton<Torappu.Network.Networker>.get_instance()` 的全局 `MethodInfo*` 槽位（`MethodRef`） | `0xba1cc48` |
-| `networkerExpectedClass` | 可选（可填 `0`） | 上述 `MethodInfo->methodPointer` 的期望 RVA（填 `0` 时跳过次级指针核对） | `0x6049b80` |
-| `gameFlowClassSlot` | **是** | `Torappu.GameFlowController` 的全局 `Il2CppClass*`（`TypeInfo`）槽位 | `0xb98f408` |
+| `sdkInterfaceClassSlot` | **是** | `U8.SDK.U8SDKInterface` 的全局 `Il2CppClass*`（`TypeInfo`）槽位 | `0xbb439e0` |
+| `sdkExternalToolsClassSlot` | **是** | `U8.SDK.SDKExternalTools` 的全局 `Il2CppClass*`（`TypeInfo`）槽位 | `0xbb3b100` |
+| `sdkMetaClassSlot` | **是** | `U8.SDK.SDKMeta` 的全局 `Il2CppClass*`（`TypeInfo`）槽位 | `0xbb3b1b0` |
+| `networkerTypeSlot` | **是** | `Singleton<Torappu.Network.Networker>.get_instance()` 的全局 `MethodInfo*` 槽位（`MethodRef`） | `0xbbbbe50` |
+| `networkerExpectedClass` | 可选（可填 `0`） | 上述 `MethodInfo->methodPointer` 的期望 RVA（填 `0` 时跳过次级指针核对） | `0x613ab84` |
+| `gameFlowClassSlot` | **是** | `Torappu.GameFlowController` 的全局 `Il2CppClass*`（`TypeInfo`）槽位 | `0xbb2cc08` |
 
 ### B. 8 项托管方法入口 RVA
 
-| 键名 | 必需 | 对应 C# 方法签名 | 2.7.91/76 真值 |
+| 键名 | 必需 | 对应 C# 方法签名 | 2.8.01 (Build 84) 参考值 |
 | --- | --- | --- | --- |
-| `getNetworkConfigFn` | **是** | `Torappu.Network.Networker.get_networkConfig()` | `0x77ad3ac` |
-| `overrideNetworkOptionsFn` | **是** | `Torappu.Network.Networker.OverrideNetworkOptions(...)` | `0x77ad968` |
-| `createStringFn` | **是** | `System.String.CreateStringForSByteConstructor(sbyte*, int)` | `0x7dcaf48` |
-| `internalSDKMetaFn` | **是** | `U8.SDK.U8SDKInterface._InternalSDKMeta()` | `0x6c5aff4` |
-| `sdkMetaCtorFn` | **是** | `U8.SDK.SDKMeta..ctor(string)`（单参数重载） | `0x6c62a84` |
-| `clearAuthStatusFn` | **是** | `U8.SDK.U8SDKInterface.ClearAuthStatus()` | `0x6c5c478` |
-| `clearLoginStatusFn` | **是** | `U8.SDK.U8SDKInterface.ClearLoginStatus()` | `0x6c5c53c` |
-| `getCurrentSceneFn` | **是** | `Torappu.GameFlowController.get_currentScene()` | `0x18178d4` |
+| `getNetworkConfigFn` | **是** | `Torappu.Network.Networker.get_networkConfig()` | `0x78d2640` |
+| `overrideNetworkOptionsFn` | **是** | `Torappu.Network.Networker.OverrideNetworkOptions(...)` | `0x78d29fc` |
+| `createStringFn` | **是** | `System.String.CreateStringForSByteConstructor(sbyte*, int)` | `0x7efa608` |
+| `internalSDKMetaFn` | **是** | `U8.SDK.U8SDKInterface._InternalSDKMeta()` | `0x6d639ec` |
+| `sdkMetaCtorFn` | **是** | `U8.SDK.SDKMeta..ctor(string)`（单参数重载） | `0x6d6c7ec` |
+| `clearAuthStatusFn` | **是** | `U8.SDK.U8SDKInterface.ClearAuthStatus()` | `0x6d65018` |
+| `clearLoginStatusFn` | **是** | `U8.SDK.U8SDKInterface.ClearLoginStatus()` | `0x6d650e4` |
+| `getCurrentSceneFn` | **是** | `Torappu.GameFlowController.get_currentScene()` | `0x181d0d0` |
 
 ---
 
@@ -126,7 +129,7 @@ swift run --package-path Packages/IPAPatcherCore ipa-patcher-cli patch <input.ip
 
 `fieldOffsets` 描述桥接层直接通过 `vm_read_overwrite` 访问的 C# 成员字段字节偏移；所有实例指针字段偏移均要求位于 `[0x10, 0x1000]` 且按 **8 字节对齐**，静态字段偏移位于 `[0x0, 0x1000]` 且按 **8 字节对齐**。
 
-| 键名 | 所属类型 / 字段 | 约束与预期类型 | 2.7.91 真值 |
+| 键名 | 所属类型 / 字段 | 约束与预期类型 | 2.8.01 (Build 84) 参考值 |
 | --- | --- | --- | --- |
 | `sdkInterfaceInstance` | `U8.SDK.U8SDKInterface.m_instance` | 静态字段（相对 `static_fields`），类型须为 `U8.SDK.U8SDKInterface` | `0x0` |
 | `sdkInterfaceIsNativePlugin` | `U8.SDK.U8SDKInterface.m_isNativePlugin` | 实例字段（可非 8 字节对齐），类型须为 `System.Nullable<bool>`（2 字节 `{ hasValue, value }`） | `0xb8` |
@@ -151,5 +154,5 @@ swift run --package-path Packages/IPAPatcherCore ipa-patcher-cli patch <input.ip
 2. `NetworkConfig`（`get_networkConfig` 返回值结构体）：值类型，共 **104 字节**（12 个连续 `System.String` 指针 + 1 个 `bool` 开发服标记位于 `+0x60`）。
 3. `NetworkOverride`（`OverrideNetworkOptions` 覆盖参数）：共 **112 字节**（`enabled` 标志 + 7 字节对齐 + 嵌套 `NetworkConfig` 位于 `+0x08`）。
 4. Unity IL2CPP 对象与类头偏移：`Il2CppString.length` (`+0x10`)、`chars` (`+0x14`)；`Il2CppClass.static_fields` (`+0xb8`)、`rgctx_data` (`+0xc0`)、`cctor_finished_or_no_cctor` (`+0xe0`)、`initialized_and_no_error` (`+0x136`)；`MethodInfo.methodPointer` (`+0x00`)、`klass` (`+0x20`)。
-5. 宿主必需字段与类型校验：`IL2CPPAutoResolver` 要求上述全部 12 项字段在 `global-metadata.dat` 与编译期 `fieldOffsets` / `typeDefinitionsSizes` 中均存在、未越出对象实例大小、且字段类型符合预期（包括 `m_isNativePlugin` 仍为 2 字节 `System.Nullable<bool>`）；任一项缺失或类型变化都会阻断导出，不再静默回退到 `2.7.91` 偏移。
-6. 严格缺键保护：当应用包内存在显式 `ABRuntimeProfile.plist` 时，桥接层要求除可选的 `networkerExpectedClass` 外其余 13 项 `il2cppOffsets` 均显式提供且非零；`fieldOffsets` 在自动适配与完整配置中均显式提供以覆盖 `r7` 宿主与 `SDKMeta` 字段读取。
+5. 宿主必需字段与类型校验：`IL2CPPAutoResolver` 要求上述全部 12 项字段在 `global-metadata.dat` 与编译期 `fieldOffsets` / `typeDefinitionsSizes` 中均存在、未越出对象实例大小、且字段类型符合预期（包括 `m_isNativePlugin` 仍为 2 字节 `System.Nullable<bool>`）；任一项缺失或类型变化都会阻断导出，不会静默回退到旧偏移。
+6. 严格缺键保护：自动适配与显式配置导出的 `ABRuntimeProfile.plist` 均会完整写入除可选 `networkerExpectedClass` 外的 13 项 `il2cppOffsets` 及 12 项 `fieldOffsets`，确保运行时完全按当版实际布局执行。
