@@ -171,6 +171,10 @@ public struct PatchApplicator: Sendable {
             )
         )
         var overlay = loadedKit.payloadOverlay
+        overlay[manifest.appRoot + "ABAppearance.plist"] = try PropertyListSerialization.data(
+            fromPropertyList: ["UseIOS26GlassButton": options.useIOS26GlassButton],
+            format: .binary, options: 0
+        )
 
         if !options.applyCustomBiliIcons {
             let iconPrefix = manifest.appRoot + "ABAppIcon"

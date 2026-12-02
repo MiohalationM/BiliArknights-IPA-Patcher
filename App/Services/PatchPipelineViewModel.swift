@@ -19,10 +19,15 @@ final class PatchPipelineViewModel: ObservableObject {
         didSet { UserDefaults.standard.set(applyCustomBiliIcons, forKey: Self.iconPrefKey) }
     }
 
+    @Published var useIOS26GlassButton: Bool = UserDefaults.standard.bool(forKey: "ArknightsPatcher.useIOS26GlassButton") {
+        didSet { UserDefaults.standard.set(useIOS26GlassButton, forKey: "ArknightsPatcher.useIOS26GlassButton") }
+    }
+
     var currentPatchOptions: PatchOptions {
         PatchOptions(
             applyCustomBiliIcons: applyCustomBiliIcons,
-            enableAutoAdaptation: true
+            enableAutoAdaptation: true,
+            useIOS26GlassButton: useIOS26GlassButton
         )
     }
 

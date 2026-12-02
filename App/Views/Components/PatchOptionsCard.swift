@@ -3,6 +3,7 @@ import SwiftUI
 
 struct PatchOptionsCard: View {
     @Binding var applyCustomBiliIcons: Bool
+    @Binding var useIOS26GlassButton: Bool
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -56,6 +57,13 @@ struct PatchOptionsCard: View {
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 16)
+            Toggle("iOS 26 ??????", isOn: $useIOS26GlassButton)
+                .padding(.horizontal, 18)
+            Text("?? iOS 26?????????")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 18)
+                .padding(.bottom, 16)
         }
         .appCard(cornerRadius: 20)
     }

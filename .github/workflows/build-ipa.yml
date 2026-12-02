@@ -1,0 +1,40 @@
+name: Build installable IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/ios26-glass-button]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify upstream SDK kit
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://github.com/lazhire/Arknights-Bilibili-for-IOS/releases/download/bat/Arknights_Bilibili_for_IOS_v7.5.1.7z \
+            -o "$RUNNER_TEMP/upstream.7z"
+          echo "c3fc5540d0a25f883a8099e7c0174a882f394bca52f3fa82ea204c1415b2ea4f  $RUNNER_TEMP/upstream.7z" | shasum -a 256 -c -
+          brew install sevenzip
+          7zz x "$RUNNER_TEMP/upstream.7z" -o"$RUNNER_TEMP/upstream"
+      - name: Rebuild bridge, test and package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          KIT=$(find "$RUNNER_TEMP/upstream" -path '*/profiles/2.7.91-76/kit/manifest.json' -print -quit)
+          test -n "$KIT"
+          python3 Bridge/build_app.py --upstream-kit "$(dirname "$KIT")"
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ArknightsPatcher-glass-unsigned
+          path: build/ArknightsPatcher-glass-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7

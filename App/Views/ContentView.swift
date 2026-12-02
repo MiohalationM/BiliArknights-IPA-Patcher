@@ -50,7 +50,8 @@ struct ContentView: View {
                         )
 
                         PatchOptionsCard(
-                            applyCustomBiliIcons: $viewModel.applyCustomBiliIcons
+                            applyCustomBiliIcons: $viewModel.applyCustomBiliIcons,
+                            useIOS26GlassButton: $viewModel.useIOS26GlassButton
                         )
 
                         StorageStatusCard(

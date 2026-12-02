@@ -13,6 +13,8 @@ Packages/IPAPatcherCore/.swiftpm/
 # Build artifacts & unsigned IPAs (published via GitHub Releases instead)
 Bridge/build/
 dist/
+build/
+preview/
 *.ipa
 
 # Closed-source third-party SDK carrier payload (excluded from source repository)

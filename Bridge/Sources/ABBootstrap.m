@@ -2,6 +2,7 @@
 #import "ABBridge.h"
 #import <dlfcn.h>
 #import <math.h>
+#import <objc/message.h>
 
 static __weak UIWindow *gameWindow;
 static BOOL (*originalOpenURL)(id, SEL, UIApplication *, NSURL *, NSDictionary *);
@@ -270,6 +271,22 @@ static UIColor *ABOfficialAccentColor(CGFloat alpha) {
     btn.layer.shadowOffset = CGSizeMake(0.0, 3.0);
     btn.clipsToBounds = NO;
 
+    // Runtime lookup keeps older SDK builds and older iOS versions compatible.
+    if (@available(iOS 26.0, *)) {
+        Class configClass = NSClassFromString(@"UIButtonConfiguration");
+        SEL glass = NSSelectorFromString(@"glassButtonConfiguration");
+        NSDictionary *appearance = [NSDictionary dictionaryWithContentsOfFile:
+            [NSBundle.mainBundle pathForResource:@"ABAppearance" ofType:@"plist"]];
+        if ([appearance[@"UseIOS26GlassButton"] boolValue] && [configClass respondsToSelector:glass]) {
+            UIButtonConfiguration *config = ((id (*)(id, SEL))objc_msgSend)(configClass, glass);
+            config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+            btn.configuration = config;
+            btn.backgroundColor = UIColor.clearColor;
+            btn.layer.borderWidth = 0.0;
+            btn.layer.shadowOpacity = 0.0;
+        }
+    }
+
     UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(12.0, 14.0, 6.0, 6.0)];
     dot.layer.cornerRadius = 3.0;
     dot.userInteractionEnabled = NO;
@@ -494,6 +511,14 @@ static UIColor *ABOfficialAccentColor(CGFloat alpha) {
             ? (isBili ? ABBiliAccentColor(0.55) : [UIColor colorWithWhite:1.0 alpha:0.32])
             : [UIColor colorWithWhite:1.0 alpha:0.18]).CGColor;
         self.buttonChevronLabel.textColor = [UIColor colorWithWhite:1.0 alpha:(isOpen ? 0.90 : 0.65)];
+
+        if (@available(iOS 26.0, *)) {
+            if (self.button.configuration) {
+                self.button.backgroundColor = UIColor.clearColor;
+                self.buttonTitleLabel.textColor = UIColor.labelColor;
+                self.buttonChevronLabel.textColor = UIColor.secondaryLabelColor;
+            }
+        }
 
         CGAffineTransform chevronTransform = isOpen
             ? CGAffineTransformMakeRotation((CGFloat)M_PI)

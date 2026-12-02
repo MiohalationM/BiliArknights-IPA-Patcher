@@ -934,6 +934,7 @@ public enum AdaptationMode: String, Sendable, Hashable, Codable {
 public struct PatchOptions: Sendable, Hashable, Codable {
     /// When `true` (default), replaces App icon with B-server icon (`ABAppIcon*.png` + `CFBundleIcons`).
     /// When `false`, preserves the original host IPA's icon untouched.
+    public var useIOS26GlassButton: Bool
     public var applyCustomBiliIcons: Bool
 
     /// When `true` (default), automatically runs on-device IL2CPP v29/v31 static resolution
@@ -947,8 +948,10 @@ public struct PatchOptions: Sendable, Hashable, Codable {
 
     public init(
         applyCustomBiliIcons: Bool = true,
-        enableAutoAdaptation: Bool = true
+        enableAutoAdaptation: Bool = true,
+        useIOS26GlassButton: Bool = false
     ) {
+        self.useIOS26GlassButton = useIOS26GlassButton
         self.applyCustomBiliIcons = applyCustomBiliIcons
         self.enableAutoAdaptation = enableAutoAdaptation
     }
