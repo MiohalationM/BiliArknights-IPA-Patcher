@@ -395,81 +395,98 @@ public struct IL2CPPAutoResolver: Sendable {
         }
 
         let sdkIfaceSize = readCompiledInstanceSize(typeDefIndex: sdkInterfaceType.index, metaReg: metaReg, macho: macho)
+        if sdkIfaceSize == nil {
+            abiVerificationIssues.append("无法读取 U8.SDK.U8SDKInterface 的编译期实例大小")
+        }
         let networkerSize = readCompiledInstanceSize(typeDefIndex: networkerType.index, metaReg: metaReg, macho: macho)
+        if networkerSize == nil {
+            abiVerificationIssues.append("无法读取 Torappu.Network.Networker 的编译期实例大小")
+        }
 
         func resolveHostField(
             type: GlobalMetadataParser.TypeLookup,
             name: String,
             expectStatic: Bool,
             align8: Bool,
-            instanceSize: UInt32?,
-            fallback: UInt32
-        ) -> UInt32 {
-            switch resolveOptionalNamedFieldOffset(
+            expectedType: ExpectedHostFieldType,
+            instanceSize: UInt32?
+        ) -> UInt32? {
+            switch resolveRequiredHostFieldOffset(
                 metadata: metadata,
                 type: type,
                 fieldName: name,
                 expectStatic: expectStatic,
                 align8: align8,
+                expectedType: expectedType,
                 instanceSize: instanceSize,
                 metaReg: metaReg,
                 macho: macho
             ) {
-            case .notPresent:
-                return fallback
-            case .resolved(let offset):
+            case .success(let offset):
                 return offset
-            case .invalid(let reason):
-                abiVerificationIssues.append(reason)
-                return fallback
+            case .failure(let issue):
+                abiVerificationIssues.append(issue.message)
+                return nil
             }
         }
 
         let resolvedSDKInterfaceInstance = resolveHostField(
             type: sdkInterfaceType, name: "m_instance", expectStatic: true, align8: true,
-            instanceSize: sdkIfaceSize, fallback: IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceInstance
+            expectedType: .exactClass(typeDefIndex: sdkInterfaceType.index, expectedName: "U8.SDK.U8SDKInterface"),
+            instanceSize: nil
         )
         let resolvedSDKInterfaceIsNative = resolveHostField(
             type: sdkInterfaceType, name: "m_isNativePlugin", expectStatic: false, align8: false,
-            instanceSize: sdkIfaceSize, fallback: IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceIsNativePlugin
+            expectedType: .nullableBool,
+            instanceSize: sdkIfaceSize
         )
         let resolvedSDKInterfaceSDKMeta = resolveHostField(
             type: sdkInterfaceType, name: "m_sdkMeta", expectStatic: false, align8: true,
-            instanceSize: sdkIfaceSize, fallback: IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceSDKMeta
+            expectedType: .exactClass(typeDefIndex: sdkMetaType.index, expectedName: "U8.SDK.SDKMeta"),
+            instanceSize: sdkIfaceSize
         )
         let resolvedSDKExternalInstance = resolveHostField(
             type: sdkExternalToolsType, name: "s_instance", expectStatic: true, align8: true,
-            instanceSize: nil, fallback: IL2CPPFieldOffsetSet.builtIn2791.sdkExternalToolsInstance
+            expectedType: .exactClass(typeDefIndex: sdkExternalToolsType.index, expectedName: "U8.SDK.SDKExternalTools"),
+            instanceSize: nil
         )
         let resolvedSDKExternalPlugin = resolveHostField(
             type: sdkExternalToolsType, name: "s_plugin", expectStatic: true, align8: true,
-            instanceSize: nil, fallback: IL2CPPFieldOffsetSet.builtIn2791.sdkExternalToolsPlugin
+            expectedType: .managedReference,
+            instanceSize: nil
         )
         let resolvedNetworkerOverrideConfigs = resolveHostField(
             type: networkerType, name: "m_overrideNetworkConfigs", expectStatic: false, align8: true,
-            instanceSize: networkerSize, fallback: IL2CPPFieldOffsetSet.builtIn2791.networkerOverrideConfigs
+            expectedType: .managedReference,
+            instanceSize: networkerSize
         )
 
-        let minSDKIfaceSize = max(resolvedSDKInterfaceSDKMeta + 8, resolvedSDKInterfaceIsNative + 2)
-        if let sdkIfaceSize, sdkIfaceSize < minSDKIfaceSize {
-            abiVerificationIssues.append(
-                "U8.SDK.U8SDKInterface 实例大小（\(sdkIfaceSize) 字节）小于桥接层所需最小偏移（0x\(String(minSDKIfaceSize, radix: 16))）"
-            )
+        if let sdkIfaceSize,
+           let metaOff = resolvedSDKInterfaceSDKMeta,
+           let nativeOff = resolvedSDKInterfaceIsNative {
+            let minSDKIfaceSize = max(metaOff + 8, nativeOff + 2)
+            if sdkIfaceSize < minSDKIfaceSize {
+                abiVerificationIssues.append(
+                    "U8.SDK.U8SDKInterface 实例大小（\(sdkIfaceSize) 字节）小于桥接层所需最小偏移（0x\(String(minSDKIfaceSize, radix: 16))）"
+                )
+            }
         }
-        let minNetworkerSize = resolvedNetworkerOverrideConfigs + 8
-        if let networkerSize, networkerSize < minNetworkerSize {
-            abiVerificationIssues.append(
-                "Torappu.Network.Networker 实例大小（\(networkerSize) 字节）小于桥接层所需最小偏移（0x\(String(minNetworkerSize, radix: 16))）"
-            )
+        if let networkerSize, let overrideOff = resolvedNetworkerOverrideConfigs {
+            let minNetworkerSize = overrideOff + 8
+            if networkerSize < minNetworkerSize {
+                abiVerificationIssues.append(
+                    "Torappu.Network.Networker 实例大小（\(networkerSize) 字节）小于桥接层所需最小偏移（0x\(String(minNetworkerSize, radix: 16))）"
+                )
+            }
         }
 
         let resolvedFieldOffsets = IL2CPPFieldOffsetSet(
-            sdkInterfaceInstance: resolvedSDKInterfaceInstance,
-            sdkInterfaceIsNativePlugin: resolvedSDKInterfaceIsNative,
-            sdkInterfaceSDKMeta: resolvedSDKInterfaceSDKMeta,
-            sdkExternalToolsInstance: resolvedSDKExternalInstance,
-            sdkExternalToolsPlugin: resolvedSDKExternalPlugin,
-            networkerOverrideConfigs: resolvedNetworkerOverrideConfigs,
+            sdkInterfaceInstance: resolvedSDKInterfaceInstance ?? IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceInstance,
+            sdkInterfaceIsNativePlugin: resolvedSDKInterfaceIsNative ?? IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceIsNativePlugin,
+            sdkInterfaceSDKMeta: resolvedSDKInterfaceSDKMeta ?? IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceSDKMeta,
+            sdkExternalToolsInstance: resolvedSDKExternalInstance ?? IL2CPPFieldOffsetSet.builtIn2791.sdkExternalToolsInstance,
+            sdkExternalToolsPlugin: resolvedSDKExternalPlugin ?? IL2CPPFieldOffsetSet.builtIn2791.sdkExternalToolsPlugin,
+            networkerOverrideConfigs: resolvedNetworkerOverrideConfigs ?? IL2CPPFieldOffsetSet.builtIn2791.networkerOverrideConfigs,
             sdkMetaAppID: verifiedSDKMetaFields.resolvedOffsets[0],
             sdkMetaAppKey: verifiedSDKMetaFields.resolvedOffsets[1],
             sdkMetaChannel: verifiedSDKMetaFields.resolvedOffsets[2],
@@ -1085,58 +1102,147 @@ public struct IL2CPPAutoResolver: Sendable {
         return macho.readUInt32LE(atFileOffset: sizeOff)
     }
 
-    private enum NamedFieldOffsetResolution {
-        case notPresent
-        case resolved(UInt32)
-        case invalid(String)
+    private enum ExpectedHostFieldType {
+        case exactClass(typeDefIndex: Int, expectedName: String)
+        case managedReference
+        case nullableBool
     }
 
-    private func resolveOptionalNamedFieldOffset(
+    private func verifyHostFieldType(
+        _ ilType: DecodedIl2CppType,
+        expected: ExpectedHostFieldType,
+        fieldLabel: String,
+        metadata: GlobalMetadataParser,
+        metaReg: MetadataRegistrationInfo,
+        macho: MachOImageReader
+    ) -> String? {
+        switch expected {
+        case .exactClass(let typeDefIndex, let expectedName):
+            guard ilType.typeEnum == 0x12,
+                  safeInt(ilType.dataRaw, max: metadata.typeDefinitions.count - 1) == typeDefIndex else {
+                return "\(fieldLabel) 字段类型不再是 \(expectedName)（type=0x\(String(ilType.typeEnum, radix: 16))）"
+            }
+            return nil
+
+        case .managedReference:
+            switch ilType.typeEnum {
+            case 0x0e, 0x12, 0x14, 0x1c, 0x1d:
+                return nil
+            case 0x15:
+                guard let gcVA = ilType.dataDecodedVA,
+                      let gcOff = macho.vaToFileOffset(gcVA),
+                      checkedTableRange(offset: gcOff, count: 3, stride: 8, limit: macho.data.count),
+                      let defTypeVA = macho.readDecodedPointerVA(atFileOffset: gcOff),
+                      let defType = try? readIl2CppType(atVA: defTypeVA, macho: macho) else {
+                    return "无法解析 \(fieldLabel) 的泛型字段定义"
+                }
+                guard defType.typeEnum == 0x12 else {
+                    return "\(fieldLabel) 泛型字段不再是托管引用类型（defType=0x\(String(defType.typeEnum, radix: 16))）"
+                }
+                return nil
+            default:
+                return "\(fieldLabel) 字段类型不再是托管引用类型（type=0x\(String(ilType.typeEnum, radix: 16))）"
+            }
+
+        case .nullableBool:
+            guard ilType.typeEnum == 0x15,
+                  let gcVA = ilType.dataDecodedVA,
+                  let gcOff = macho.vaToFileOffset(gcVA),
+                  checkedTableRange(offset: gcOff, count: 3, stride: 8, limit: macho.data.count),
+                  let defTypeVA = macho.readDecodedPointerVA(atFileOffset: gcOff),
+                  let defType = try? readIl2CppType(atVA: defTypeVA, macho: macho),
+                  defType.typeEnum == 0x11,
+                  let defTdIdx = safeInt(defType.dataRaw, max: metadata.typeDefinitions.count - 1),
+                  let classInstVA = macho.readDecodedPointerVA(atFileOffset: gcOff + 8),
+                  let classInstOff = macho.vaToFileOffset(classInstVA),
+                  checkedTableRange(offset: classInstOff, count: 2, stride: 8, limit: macho.data.count),
+                  safeInt(macho.readUInt64LE(atFileOffset: classInstOff), max: 16) == 1,
+                  let argvVA = macho.readDecodedPointerVA(atFileOffset: classInstOff + 8),
+                  let argvOff = macho.vaToFileOffset(argvVA),
+                  checkedTableRange(offset: argvOff, count: 1, stride: 8, limit: macho.data.count),
+                  let arg0VA = macho.readDecodedPointerVA(atFileOffset: argvOff),
+                  let arg0Type = try? readIl2CppType(atVA: arg0VA, macho: macho),
+                  arg0Type.typeEnum == 0x02 else {
+                return "\(fieldLabel) 字段类型不再是 System.Nullable<bool>（type=0x\(String(ilType.typeEnum, radix: 16))）"
+            }
+            let defTd = metadata.typeDefinitions[defTdIdx]
+            let defNS = metadata.string(at: defTd.namespaceIndex)
+            let defName = metadata.string(at: defTd.nameIndex)
+            guard defNS == "System" && defName == "Nullable`1" else {
+                return "\(fieldLabel) 泛型字段不是 System.Nullable<bool>（实际 \(defNS).\(defName)）"
+            }
+            let nullableFields = metadata.fields(for: defTd)
+            var instanceEnums: [UInt8] = []
+            for f in nullableFields {
+                if let ft = try? readIl2CppType(atTypeIndex: f.typeIndex, metaReg: metaReg, macho: macho), !ft.isStaticField {
+                    instanceEnums.append(ft.typeEnum)
+                }
+            }
+            guard instanceEnums == [0x02, 0x13] else {
+                return "\(fieldLabel) 依赖的 System.Nullable<T> 字段布局不再是 (bool, T)"
+            }
+            return nil
+        }
+    }
+
+    private func resolveRequiredHostFieldOffset(
         metadata: GlobalMetadataParser,
         type: GlobalMetadataParser.TypeLookup,
         fieldName: String,
         expectStatic: Bool,
         align8: Bool,
+        expectedType: ExpectedHostFieldType,
         instanceSize: UInt32?,
         metaReg: MetadataRegistrationInfo,
         macho: MachOImageReader
-    ) -> NamedFieldOffsetResolution {
+    ) -> Result<UInt32, ABIIssueError> {
+        let fieldLabel = "\(type.fullName).\(fieldName)"
         let fields = metadata.fields(for: type.def)
         let matchingIndices = fields.enumerated().compactMap { idx, field in
             field.name == fieldName ? idx : nil
         }
         guard !matchingIndices.isEmpty else {
-            return .notPresent
+            return .failure(.init(message: "缺少桥接层必需字段 \(fieldLabel)"))
         }
         guard matchingIndices.count == 1 else {
-            return .invalid("\(type.fullName).\(fieldName) 匹配到多个同名字段")
+            return .failure(.init(message: "\(fieldLabel) 匹配到多个同名字段"))
         }
         let idx = matchingIndices[0]
         guard let ilType = try? readIl2CppType(atTypeIndex: fields[idx].typeIndex, metaReg: metaReg, macho: macho) else {
-            return .invalid("无法读取 \(type.fullName).\(fieldName) 的字段类型")
+            return .failure(.init(message: "无法读取 \(fieldLabel) 的字段类型"))
         }
         guard ilType.isStaticField == expectStatic else {
-            return .invalid("\(type.fullName).\(fieldName) 的静态属性变化，与桥接层不兼容")
+            return .failure(.init(message: "\(fieldLabel) 的静态属性变化，与桥接层不兼容"))
+        }
+        if let typeIssue = verifyHostFieldType(
+            ilType,
+            expected: expectedType,
+            fieldLabel: fieldLabel,
+            metadata: metadata,
+            metaReg: metaReg,
+            macho: macho
+        ) {
+            return .failure(.init(message: typeIssue))
         }
         guard let compiled = readCompiledFieldOffsets(typeDefIndex: type.index, fieldCount: fields.count, metaReg: metaReg, macho: macho) else {
-            return .invalid("无法读取 \(type.fullName).\(fieldName) 的编译期偏移表")
+            return .failure(.init(message: "无法读取 \(fieldLabel) 的编译期偏移表"))
         }
         let rawOffset = compiled[idx]
         let minOffset: Int32 = expectStatic ? 0 : 0x10
         guard rawOffset >= minOffset && rawOffset <= 0x1000,
               let offset = UInt32(exactly: rawOffset) else {
-            return .invalid("\(type.fullName).\(fieldName) 编译期偏移超出范围（0x\(String(rawOffset, radix: 16))）")
+            return .failure(.init(message: "\(fieldLabel) 编译期偏移超出范围（0x\(String(rawOffset, radix: 16))）"))
         }
         if align8 && (offset & 7) != 0 {
-            return .invalid("\(type.fullName).\(fieldName) 编译期偏移未按 8 字节对齐（0x\(String(offset, radix: 16))）")
+            return .failure(.init(message: "\(fieldLabel) 编译期偏移未按 8 字节对齐（0x\(String(offset, radix: 16))）"))
         }
         if !expectStatic, let instanceSize {
             let minRequired = offset + (align8 ? 8 : 2)
             if minRequired > instanceSize {
-                return .invalid("\(type.fullName).\(fieldName) 偏移（0x\(String(offset, radix: 16))）超出实例大小（\(instanceSize)）")
+                return .failure(.init(message: "\(fieldLabel) 偏移（0x\(String(offset, radix: 16))）超出实例大小（\(instanceSize)）"))
             }
         }
-        return .resolved(offset)
+        return .success(offset)
     }
 
     private struct SDKMetaVerification {

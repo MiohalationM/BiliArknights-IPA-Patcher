@@ -679,6 +679,166 @@ final class IL2CPPAndOptionsTests: XCTestCase {
         let decoded = try RuntimeOffsetProfile.decode(from: plistData)
         XCTAssertEqual(decoded.fieldOffsets, fo)
     }
+
+    func testIL2CPPAutoResolverRejectsMissingHostFields() throws {
+        let host = HostIPAProfile(
+            sourceFileName: "Arknights-2.9.0-missing-fields.ipa",
+            sourceFileSize: 123_456,
+            appRoot: "Payload/Arknights.app/",
+            displayName: "明日方舟",
+            bundleID: "com.hypergryph.arknights",
+            version: "2.9.0",
+            build: "91",
+            executableName: "Arknights",
+            minimumOSVersion: "13.0",
+            entryCount: 10,
+            binaries: []
+        )
+        let resolver = IL2CPPAutoResolver()
+
+        // 1. Missing all 6 host fields must fail-closed instead of falling back to 2.7.91 offsets.
+        let allMissingNames: [String] = [
+            "m_instance", "m_isNativePlugin", "m_sdkMeta",
+            "s_instance", "s_plugin", "m_overrideNetworkConfigs"
+        ]
+        let missingAllFixture = try SyntheticIL2CPPFixture.build(
+            useChainedFixups: true,
+            networkConfigStringFields: 12,
+            networkConfigDevOffsetOverride: nil,
+            networkConfigSizeOverride: nil,
+            emitAmbiguousDoubleIntersect: false,
+            emitDuplicateNetworkerSlotInDataConst: false,
+            typeDefStride: 92,
+            useSharedObjectSingleton: true,
+            omitHostFields: Set(allMissingNames)
+        )
+        let missingAllReport = try resolver.resolve(
+            globalMetadataData: missingAllFixture.globalMetadata,
+            unityFrameworkData: missingAllFixture.unityFramework,
+            hostProfile: host
+        )
+        XCTAssertFalse(missingAllReport.isConfirmedCompatible)
+        XCTAssertNil(missingAllReport.profile)
+        for name in allMissingNames {
+            XCTAssertTrue(
+                missingAllReport.unverifiedReasons.contains { $0.contains(name) },
+                "Expected missing-field reason for \(name), got: \(missingAllReport.unverifiedReasons)"
+            )
+        }
+
+        // 2. Missing single required host field (`m_sdkMeta`) must also reject export.
+        let missingSingleFixture = try SyntheticIL2CPPFixture.build(
+            useChainedFixups: true,
+            networkConfigStringFields: 12,
+            networkConfigDevOffsetOverride: nil,
+            networkConfigSizeOverride: nil,
+            emitAmbiguousDoubleIntersect: false,
+            emitDuplicateNetworkerSlotInDataConst: false,
+            typeDefStride: 92,
+            useSharedObjectSingleton: true,
+            omitHostFields: ["m_sdkMeta"]
+        )
+        let missingSingleReport = try resolver.resolve(
+            globalMetadataData: missingSingleFixture.globalMetadata,
+            unityFrameworkData: missingSingleFixture.unityFramework,
+            hostProfile: host
+        )
+        XCTAssertFalse(missingSingleReport.isConfirmedCompatible)
+        XCTAssertNil(missingSingleReport.profile)
+        XCTAssertTrue(
+            missingSingleReport.unverifiedReasons.contains { $0.contains("m_sdkMeta") },
+            "Expected missing-field reason for m_sdkMeta, got: \(missingSingleReport.unverifiedReasons)"
+        )
+    }
+
+    func testIL2CPPAutoResolverRejectsIncompatibleHostFieldTypes() throws {
+        let host = HostIPAProfile(
+            sourceFileName: "Arknights-2.9.0-bad-types.ipa",
+            sourceFileSize: 123_456,
+            appRoot: "Payload/Arknights.app/",
+            displayName: "明日方舟",
+            bundleID: "com.hypergryph.arknights",
+            version: "2.9.0",
+            build: "92",
+            executableName: "Arknights",
+            minimumOSVersion: "13.0",
+            entryCount: 10,
+            binaries: []
+        )
+        let resolver = IL2CPPAutoResolver()
+
+        // 1. `m_isNativePlugin` changed from System.Nullable<bool> to plain System.Boolean (0x02).
+        let plainBoolFixture = try SyntheticIL2CPPFixture.build(
+            useChainedFixups: true,
+            networkConfigStringFields: 12,
+            networkConfigDevOffsetOverride: nil,
+            networkConfigSizeOverride: nil,
+            emitAmbiguousDoubleIntersect: false,
+            emitDuplicateNetworkerSlotInDataConst: false,
+            typeDefStride: 92,
+            useSharedObjectSingleton: true,
+            overrideIsNativePluginTypeIndex: 10
+        )
+        let plainBoolReport = try resolver.resolve(
+            globalMetadataData: plainBoolFixture.globalMetadata,
+            unityFrameworkData: plainBoolFixture.unityFramework,
+            hostProfile: host
+        )
+        XCTAssertFalse(plainBoolReport.isConfirmedCompatible)
+        XCTAssertNil(plainBoolReport.profile)
+        XCTAssertTrue(
+            plainBoolReport.unverifiedReasons.contains { $0.contains("m_isNativePlugin") },
+            "Expected m_isNativePlugin type mismatch reason, got: \(plainBoolReport.unverifiedReasons)"
+        )
+
+        // 2. `m_sdkMeta` changed from U8.SDK.SDKMeta to System.String (0x0e).
+        let stringMetaFixture = try SyntheticIL2CPPFixture.build(
+            useChainedFixups: true,
+            networkConfigStringFields: 12,
+            networkConfigDevOffsetOverride: nil,
+            networkConfigSizeOverride: nil,
+            emitAmbiguousDoubleIntersect: false,
+            emitDuplicateNetworkerSlotInDataConst: false,
+            typeDefStride: 92,
+            useSharedObjectSingleton: true,
+            overrideSDKMetaFieldTypeIndex: 0
+        )
+        let stringMetaReport = try resolver.resolve(
+            globalMetadataData: stringMetaFixture.globalMetadata,
+            unityFrameworkData: stringMetaFixture.unityFramework,
+            hostProfile: host
+        )
+        XCTAssertFalse(stringMetaReport.isConfirmedCompatible)
+        XCTAssertNil(stringMetaReport.profile)
+        XCTAssertTrue(
+            stringMetaReport.unverifiedReasons.contains { $0.contains("m_sdkMeta") },
+            "Expected m_sdkMeta type mismatch reason, got: \(stringMetaReport.unverifiedReasons)"
+        )
+
+        // 3. `m_overrideNetworkConfigs` changed to generic ValueType struct (System.Nullable<bool>) instead of managed reference.
+        let valueTypeConfigsFixture = try SyntheticIL2CPPFixture.build(
+            useChainedFixups: true,
+            networkConfigStringFields: 12,
+            networkConfigDevOffsetOverride: nil,
+            networkConfigSizeOverride: nil,
+            emitAmbiguousDoubleIntersect: false,
+            emitDuplicateNetworkerSlotInDataConst: false,
+            typeDefStride: 92,
+            useSharedObjectSingleton: true,
+            overrideNetworkerConfigsTypeIndex: 18
+        )
+        let valueTypeConfigsReport = try resolver.resolve(
+            globalMetadataData: valueTypeConfigsFixture.globalMetadata,
+            unityFrameworkData: valueTypeConfigsFixture.unityFramework,
+            hostProfile: host
+        )
+        XCTAssertFalse(valueTypeConfigsReport.isConfirmedCompatible)
+        XCTAssertNil(valueTypeConfigsReport.profile)
+        XCTAssertTrue(
+            valueTypeConfigsReport.unverifiedReasons.contains { $0.contains("m_overrideNetworkConfigs") },
+            "Expected m_overrideNetworkConfigs type mismatch reason, got: \(valueTypeConfigsReport.unverifiedReasons)"
+        )
+    }
 }
 
 // MARK: - Synthetic IL2CPP v29 + ARM64 Mach-O Fixture Builder (with Parameters, FieldOffsets & TypeDefinitionSizes)
@@ -700,7 +860,11 @@ private struct SyntheticIL2CPPFixture {
         sdkInterfaceSizeOverride: UInt32? = nil,
         typeDefStride: Int = 88,
         useSharedObjectSingleton: Bool = false,
-        shiftHostAndSDKMetaFields: Bool = false
+        shiftHostAndSDKMetaFields: Bool = false,
+        omitHostFields: Set<String> = [],
+        overrideIsNativePluginTypeIndex: Int32? = nil,
+        overrideSDKMetaFieldTypeIndex: Int32? = nil,
+        overrideNetworkerConfigsTypeIndex: Int32? = nil
     ) throws -> SyntheticIL2CPPFixture {
         var strBytes = Data([0])
         var strMap: [String: UInt32] = ["": 0]
@@ -723,6 +887,7 @@ private struct SyntheticIL2CPPFixture {
         // 6: U8.SDK.SDKMeta (Assembly-CSharp.dll)
         // 7: Torappu.GameFlowController (Assembly-CSharp.dll)
         // 8: Torappu.Network.NetworkOverride (Assembly-CSharp.dll) -> ValueType (112B: bool @ 0, NetworkConfig @ 8)
+        // 9: System.Nullable`1 (Assembly-CSharp.dll) -> ValueType (bool hasValue, VAR value)
         //
         // Il2CppType table indices (types[]):
         // 0: STRING (0x0e)
@@ -739,6 +904,13 @@ private struct SyntheticIL2CPPFixture {
         // 11: VOID (0x01)
         // 12: PTR (0x0f) (sbyte*)
         // 13: I4 (0x08) (int32)
+        // 14: OBJECT (0x1c)
+        // 15: STATIC CLASS U8SDKInterface
+        // 16: VAR (0x13)
+        // 17: VALUETYPE Nullable`1
+        // 18: GENERICINST Nullable<bool>
+        // 19: STATIC CLASS SDKExternalTools
+        // 20: STATIC OBJECT (0x1c)
 
         var fields: [(nameIdx: UInt32, typeIdx: Int32, token: UInt32)] = []
         let netCfgFieldStart = Int32(fields.count)
@@ -762,25 +934,71 @@ private struct SyntheticIL2CPPFixture {
         fields.append((addStr("config"), 2, 0x0400_0202))   // VALUETYPE NetworkConfig
         let netOverrideFieldCount: UInt16 = 2
 
-        let networkerFieldStart = Int32(fields.count)
-        var networkerFieldCount: UInt16 = 0
-        var sdkInterfaceFieldCount: UInt16 = 0
-        var sdkExternalFieldCount: UInt16 = 0
-        if shiftHostAndSDKMetaFields {
-            fields.append((addStr("m_overrideNetworkConfigs"), 0, 0x0400_0301))
-            networkerFieldCount = 1
-
-            fields.append((addStr("m_instance"), 15, 0x0400_0302)) // static
-            fields.append((addStr("m_isNativePlugin"), 10, 0x0400_0303))
-            fields.append((addStr("m_sdkMeta"), 0, 0x0400_0304))
-            sdkInterfaceFieldCount = 3
-
-            fields.append((addStr("s_instance"), 15, 0x0400_0305)) // static
-            fields.append((addStr("s_plugin"), 15, 0x0400_0306))   // static
-            sdkExternalFieldCount = 2
+        struct HostFieldSpec {
+            let name: String
+            let typeIdx: Int32
+            let token: UInt32
+            let offset: Int32
         }
-        let actualSDKInterfaceFieldStart = shiftHostAndSDKMetaFields ? networkerFieldStart + 1 : 0
-        let actualSDKExternalFieldStart = shiftHostAndSDKMetaFields ? networkerFieldStart + 4 : 0
+
+        let networkerSpecs: [HostFieldSpec] = [
+            .init(
+                name: "m_overrideNetworkConfigs",
+                typeIdx: overrideNetworkerConfigsTypeIndex ?? 9,
+                token: 0x0400_0301,
+                offset: shiftHostAndSDKMetaFields ? 0x60 : Int32(IL2CPPFieldOffsetSet.builtIn2791.networkerOverrideConfigs)
+            ),
+        ].filter { !omitHostFields.contains($0.name) }
+        let networkerFieldStart = networkerSpecs.isEmpty ? 0 : Int32(fields.count)
+        for f in networkerSpecs { fields.append((addStr(f.name), f.typeIdx, f.token)) }
+        let networkerFieldCount = UInt16(networkerSpecs.count)
+
+        let sdkInterfaceSpecs: [HostFieldSpec] = [
+            .init(
+                name: "m_instance",
+                typeIdx: 15,
+                token: 0x0400_0302,
+                offset: shiftHostAndSDKMetaFields ? 0x08 : Int32(IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceInstance)
+            ),
+            .init(
+                name: "m_isNativePlugin",
+                typeIdx: overrideIsNativePluginTypeIndex ?? 18,
+                token: 0x0400_0303,
+                offset: shiftHostAndSDKMetaFields ? 0xc8 : Int32(IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceIsNativePlugin)
+            ),
+            .init(
+                name: "m_sdkMeta",
+                typeIdx: overrideSDKMetaFieldTypeIndex ?? 6,
+                token: 0x0400_0304,
+                offset: shiftHostAndSDKMetaFields ? 0xd0 : Int32(IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceSDKMeta)
+            ),
+        ].filter { !omitHostFields.contains($0.name) }
+        let actualSDKInterfaceFieldStart = sdkInterfaceSpecs.isEmpty ? 0 : Int32(fields.count)
+        for f in sdkInterfaceSpecs { fields.append((addStr(f.name), f.typeIdx, f.token)) }
+        let sdkInterfaceFieldCount = UInt16(sdkInterfaceSpecs.count)
+
+        let sdkExternalSpecs: [HostFieldSpec] = [
+            .init(
+                name: "s_instance",
+                typeIdx: 19,
+                token: 0x0400_0305,
+                offset: shiftHostAndSDKMetaFields ? 0x20 : Int32(IL2CPPFieldOffsetSet.builtIn2791.sdkExternalToolsInstance)
+            ),
+            .init(
+                name: "s_plugin",
+                typeIdx: 20,
+                token: 0x0400_0306,
+                offset: shiftHostAndSDKMetaFields ? 0x28 : Int32(IL2CPPFieldOffsetSet.builtIn2791.sdkExternalToolsPlugin)
+            ),
+        ].filter { !omitHostFields.contains($0.name) }
+        let actualSDKExternalFieldStart = sdkExternalSpecs.isEmpty ? 0 : Int32(fields.count)
+        for f in sdkExternalSpecs { fields.append((addStr(f.name), f.typeIdx, f.token)) }
+        let sdkExternalFieldCount = UInt16(sdkExternalSpecs.count)
+
+        let nullableFieldStart = Int32(fields.count)
+        fields.append((addStr("hasValue"), 10, 0x0400_0401)) // BOOLEAN
+        fields.append((addStr("value"), 16, 0x0400_0402))    // VAR T
+        let nullableFieldCount: UInt16 = 2
 
         // Parameter definitions table
         var params: [(nameIdx: UInt32, token: UInt32, typeIdx: Int32)] = []
@@ -836,12 +1054,13 @@ private struct SyntheticIL2CPPFixture {
             .init(ns: "System", name: "String", byvalTypeIdx: 0, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 0, methodCount: 1),
             .init(ns: "Torappu", name: "Singleton`1", byvalTypeIdx: 1, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 1, methodCount: 1),
             .init(ns: "Torappu.Network", name: "NetworkConfig", byvalTypeIdx: 2, parentIdx: -1, fieldStart: netCfgFieldStart, fieldCount: netCfgFieldCount, methodStart: 0, methodCount: 0),
-            .init(ns: "Torappu.Network", name: "Networker", byvalTypeIdx: 3, parentIdx: 9, fieldStart: shiftHostAndSDKMetaFields ? networkerFieldStart : 0, fieldCount: networkerFieldCount, methodStart: 2, methodCount: 2),
+            .init(ns: "Torappu.Network", name: "Networker", byvalTypeIdx: 3, parentIdx: 9, fieldStart: networkerFieldStart, fieldCount: networkerFieldCount, methodStart: 2, methodCount: 2),
             .init(ns: "U8.SDK", name: "U8SDKInterface", byvalTypeIdx: 4, parentIdx: -1, fieldStart: actualSDKInterfaceFieldStart, fieldCount: sdkInterfaceFieldCount, methodStart: 4, methodCount: 4),
             .init(ns: "U8.SDK", name: "SDKExternalTools", byvalTypeIdx: 5, parentIdx: -1, fieldStart: actualSDKExternalFieldStart, fieldCount: sdkExternalFieldCount, methodStart: 8, methodCount: 1),
             .init(ns: "U8.SDK", name: "SDKMeta", byvalTypeIdx: 6, parentIdx: -1, fieldStart: sdkMetaFieldStart, fieldCount: sdkMetaFieldCount, methodStart: 9, methodCount: 2),
             .init(ns: "Torappu", name: "GameFlowController", byvalTypeIdx: 7, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 11, methodCount: 1),
             .init(ns: "Torappu.Network", name: "NetworkOverride", byvalTypeIdx: 8, parentIdx: -1, fieldStart: netOverrideFieldStart, fieldCount: netOverrideFieldCount, methodStart: 0, methodCount: 0),
+            .init(ns: "System", name: "Nullable`1", byvalTypeIdx: 17, parentIdx: -1, fieldStart: nullableFieldStart, fieldCount: nullableFieldCount, methodStart: 0, methodCount: 0),
         ]
 
         let imgMscorlibNameIdx = addStr("mscorlib.dll")
@@ -937,7 +1156,7 @@ private struct SyntheticIL2CPPFixture {
         var img1 = Data(count: 40)
         putU32(&img1, at: 0x00, imgCSharpNameIdx)
         putI32(&img1, at: 0x08, 1)
-        putU32(&img1, at: 0x0C, 8)
+        putU32(&img1, at: 0x0C, 9)
         meta.append(img0)
         meta.append(img1)
         putU32(&meta, at: 0xA8, finalImagesOff)
@@ -1065,33 +1284,47 @@ private struct SyntheticIL2CPPFixture {
         putU64(&macho, at: Int(codeRegRVA) + 13 * 8, 2)
         putU64(&macho, at: Int(codeRegRVA) + 14 * 8, encodePtr(codeGenArrayRVA))
 
-        let typesStructBase: UInt64 = 0x8400
+        let typesStructBase: UInt64 = 0x9000
         let genericClassRVA: UInt64 = 0x8600
+        let nullableBoolGenericClassRVA: UInt64 = 0x9A00
+        let nullableBoolArgvRVA: UInt64 = 0x9A20
+        let nullableBoolInstRVA: UInt64 = 0x9A30
         let typeConfigs: [(data: UInt64, typeEnum: UInt8, attrs: UInt16, isPtr: Bool)] = [
-            (0, 0x0e, 0, false),              // 0: STRING
-            (1, 0x12, 0, false),              // 1: CLASS Singleton`1
-            (2, 0x11, 0, false),              // 2: VALUETYPE NetworkConfig
-            (3, 0x12, 0, false),              // 3: CLASS Networker
-            (4, 0x12, 0, false),              // 4: CLASS U8SDKInterface
-            (5, 0x12, 0, false),              // 5: CLASS SDKExternalTools
-            (6, 0x12, 0, false),              // 6: CLASS SDKMeta
-            (7, 0x12, 0, false),              // 7: CLASS GameFlowController
-            (8, 0x11, 0, false),              // 8: VALUETYPE NetworkOverride
-            (genericClassRVA, 0x15, 0, true), // 9: GENERICINST Singleton<Networker>
-            (0, 0x02, 0, false),              // 10: BOOLEAN
-            (0, 0x01, 0, false),              // 11: VOID
-            (0, 0x0f, 0, false),              // 12: PTR
-            (0, 0x08, 0, false),              // 13: I4
-            (0, 0x1c, 0, false),              // 14: OBJECT (for shared Singleton<object>)
-            (0, 0x0e, 0x0010, false),         // 15: STATIC STRING
+            (0, 0x0e, 0, false),                       // 0: STRING
+            (1, 0x12, 0, false),                       // 1: CLASS Singleton`1
+            (2, 0x11, 0, false),                       // 2: VALUETYPE NetworkConfig
+            (3, 0x12, 0, false),                       // 3: CLASS Networker
+            (4, 0x12, 0, false),                       // 4: CLASS U8SDKInterface
+            (5, 0x12, 0, false),                       // 5: CLASS SDKExternalTools
+            (6, 0x12, 0, false),                       // 6: CLASS SDKMeta
+            (7, 0x12, 0, false),                       // 7: CLASS GameFlowController
+            (8, 0x11, 0, false),                       // 8: VALUETYPE NetworkOverride
+            (genericClassRVA, 0x15, 0, true),          // 9: GENERICINST Singleton<Networker>
+            (0, 0x02, 0, false),                       // 10: BOOLEAN
+            (0, 0x01, 0, false),                       // 11: VOID
+            (0, 0x0f, 0, false),                       // 12: PTR
+            (0, 0x08, 0, false),                       // 13: I4
+            (0, 0x1c, 0, false),                       // 14: OBJECT (for shared Singleton<object>)
+            (4, 0x12, 0x0010, false),                  // 15: STATIC CLASS U8SDKInterface
+            (0, 0x13, 0, false),                       // 16: VAR T
+            (9, 0x11, 0, false),                       // 17: VALUETYPE System.Nullable`1
+            (nullableBoolGenericClassRVA, 0x15, 0, true), // 18: GENERICINST System.Nullable<bool>
+            (5, 0x12, 0x0010, false),                  // 19: STATIC CLASS SDKExternalTools
+            (0, 0x1c, 0x0010, false),                  // 20: STATIC OBJECT (managed reference)
         ]
-        let typesPtrArrayRVA: UInt64 = 0x8500
+        let typesPtrArrayRVA: UInt64 = 0x9800
         for (i, tc) in typeConfigs.enumerated() {
             let tRVA = typesStructBase + UInt64(i * 16)
             putU64(&macho, at: Int(tRVA), tc.isPtr ? encodePtr(tc.data) : tc.data)
             putU32(&macho, at: Int(tRVA) + 8, (UInt32(tc.typeEnum) << 16) | UInt32(tc.attrs))
             putU64(&macho, at: Int(typesPtrArrayRVA) + i * 8, encodePtr(tRVA))
         }
+
+        putU64(&macho, at: Int(nullableBoolGenericClassRVA), encodePtr(typesStructBase + 17 * 16))
+        putU64(&macho, at: Int(nullableBoolGenericClassRVA) + 8, encodePtr(nullableBoolInstRVA))
+        putU64(&macho, at: Int(nullableBoolArgvRVA), encodePtr(typesStructBase + 10 * 16))
+        putU64(&macho, at: Int(nullableBoolInstRVA) + 0, 1)
+        putU64(&macho, at: Int(nullableBoolInstRVA) + 8, encodePtr(nullableBoolArgvRVA))
 
         putU64(&macho, at: Int(genericClassRVA), encodePtr(typesStructBase + 1 * 16))
 
@@ -1146,18 +1379,25 @@ private struct SyntheticIL2CPPFixture {
         putU64(&macho, at: Int(fieldOffsetsPtrArrayRVA) + 6 * 8, encodePtr(sdkMetaOffsetsRVA))
         putU64(&macho, at: Int(fieldOffsetsPtrArrayRVA) + 8 * 8, encodePtr(netOverrideOffsetsRVA))
 
-        if shiftHostAndSDKMetaFields {
+        if !networkerSpecs.isEmpty {
             let networkerOffsetsRVA: UInt64 = 0x8AD0
-            putI32(&macho, at: Int(networkerOffsetsRVA), 0x60)
-            let sdkInterfaceOffsetsRVA: UInt64 = 0x8AE0
-            putI32(&macho, at: Int(sdkInterfaceOffsetsRVA) + 0, 0x08) // m_instance (static)
-            putI32(&macho, at: Int(sdkInterfaceOffsetsRVA) + 4, 0xc8) // m_isNativePlugin
-            putI32(&macho, at: Int(sdkInterfaceOffsetsRVA) + 8, 0xd0) // m_sdkMeta
-            let sdkExternalOffsetsRVA: UInt64 = 0x8AF0
-            putI32(&macho, at: Int(sdkExternalOffsetsRVA) + 0, 0x20) // s_instance (static)
-            putI32(&macho, at: Int(sdkExternalOffsetsRVA) + 4, 0x28) // s_plugin (static)
+            for (i, f) in networkerSpecs.enumerated() {
+                putI32(&macho, at: Int(networkerOffsetsRVA) + i * 4, f.offset)
+            }
             putU64(&macho, at: Int(fieldOffsetsPtrArrayRVA) + 3 * 8, encodePtr(networkerOffsetsRVA))
+        }
+        if !sdkInterfaceSpecs.isEmpty {
+            let sdkInterfaceOffsetsRVA: UInt64 = 0x8AE0
+            for (i, f) in sdkInterfaceSpecs.enumerated() {
+                putI32(&macho, at: Int(sdkInterfaceOffsetsRVA) + i * 4, f.offset)
+            }
             putU64(&macho, at: Int(fieldOffsetsPtrArrayRVA) + 4 * 8, encodePtr(sdkInterfaceOffsetsRVA))
+        }
+        if !sdkExternalSpecs.isEmpty {
+            let sdkExternalOffsetsRVA: UInt64 = 0x8AF0
+            for (i, f) in sdkExternalSpecs.enumerated() {
+                putI32(&macho, at: Int(sdkExternalOffsetsRVA) + i * 4, f.offset)
+            }
             putU64(&macho, at: Int(fieldOffsetsPtrArrayRVA) + 5 * 8, encodePtr(sdkExternalOffsetsRVA))
         }
 

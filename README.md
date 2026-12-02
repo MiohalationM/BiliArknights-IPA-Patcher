@@ -6,7 +6,7 @@
 
   <p>
     <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">
-      <img src="https://img.shields.io/badge/Release-v1.1.1%20(Build%2016)-0369a1?style=flat-square" alt="Release v1.1.1" />
+      <img src="https://img.shields.io/badge/Release-v1.1.2%20(Build%2017)-0369a1?style=flat-square" alt="Release v1.1.2" />
     </a>
     <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-16.0%2B-0284c7?style=flat-square" alt="iOS 16.0+" />
     <img src="https://img.shields.io/badge/Arknights-2.7.91%20~%202.8.01%2B-0f766e?style=flat-square" alt="Arknights 2.7.91 ~ 2.8.01+" />
@@ -20,7 +20,7 @@
 
   <p>
     <a href="https://miohalationm.github.io/BiliArknights-IPA-Patcher/"><strong>项目主页</strong></a> ·
-    <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest"><strong>下载最新 IPA (v1.1.1)</strong></a> ·
+    <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest"><strong>下载最新 IPA (v1.1.2)</strong></a> ·
     <a href="docs/PROFILE_FORMAT.md">配置结构说明</a> ·
     <a href="https://github.com/lazhire/Arknights-Bilibili-for-IOS">参考项目</a>
   </p>
@@ -38,7 +38,7 @@
 
 <br />
 
-| App 首页与打包设置 | 打包完成与导出（2.79 GB / 16.3 秒） |
+| App 首页与打包设置 | 打包完成与导出（2.84 GB / 16.4 秒） |
 | :---: | :---: |
 | <img src="docs/assets/screenshot-home.jpg" alt="首页与打包设置" width="290" /> | <img src="docs/assets/screenshot-export.jpg" alt="打包完成与导出" width="290" /> |
 
@@ -48,7 +48,7 @@
 
 - **广泛系统兼容**：支持 **iOS / iPadOS 16.0 及以上**，原生适配 iPhone 与 iPad 横竖屏，兼容 TrollStore（巨魔商店）及 AltStore / SideStore / Sideloadly 等主流自签工具。
 - **本机离线打包**：本补丁工具本身全程离线、不上传文件，也不会改动原来的 IPA（修补后生成的游戏客户端在登录时仍需正常连接官方 / B 站服务器）。
-- **流式高速出包**：仅重写发生变动的条目并做全包 CRC32 复核，iPhone 真机实测 2.79 GB 砸壳包「打包 + 完整性复核」总耗时约 **16.3 秒**（因机型与存储速度而异）。
+- **流式高速出包**：仅重写发生变动的条目并做全包 CRC32 复核，iPhone 真机实测 2.84 GB 砸壳包「打包 + 完整性复核」总耗时约 **16.4 秒**（因机型与存储速度而异）。
 - **融入游戏风格的切服交互**：右上角暗色按钮搭配自绘下拉菜单，支持启动页提前选服，弹出登录窗或进入主界面后自动收起，避免误触与视觉干扰。
 - **长期版本适配**：
   - 内置 `2.7.91 (Build 76)` 已验证配置（底座 `r7`），已通过 `2.8.01 (Build 84)` 实机真机验证。
@@ -66,14 +66,11 @@
 
 ---
 
-## v1.1.1 更新亮点
+## v1.1.2 更新亮点
 
-- **完整适配《明日方舟》`2.8.01 (Build 84)` 与未来更新（底座 `r7`）**：
-  - 桥接层全面适配 `2.8.01` 的 `m_sdkMeta` 惰性初始化与 `U8SDK.onechannelGlobal` 同步，修复新版提示登录组件未就绪的问题。
-  - 全部 12 项关键 C# 成员字段偏移（`U8SDKInterface` / `SDKExternalTools` / `Networker` / `SDKMeta`）均改为自动解析并写入 `ABRuntimeProfile.plist` 动态读取，不再写死偏移。
-- **IL2CPP 自动适配引擎升级**：支持 `global-metadata.dat` v29.1（92 字节 `Il2CppTypeDefinition`）及 v27–v35 表步长自探测、多候选结构注册扫描与共享泛型单例 `Singleton<object>.get_instance`。
-- **界面精简与更新入口**：移除冗余配置面板并将新版自动适配设为默认后台启用，底部新增一键跳转 GitHub Releases 检查更新的入口卡片。
-- **代码清理**：移除历史遗留的 `BinaryRangePatcher` 死代码。
+- **收紧自动适配安全护栏（fail-closed）**：`IL2CPPAutoResolver` 不再在宿主关键字段缺失时静默回退 `2.7.91` 旧偏移；全部 6 项宿主字段均强制检查存在性、目标类型与 `System.Nullable<bool>` 两字节布局，并在单测中补齐缺失字段与类型变更的拦截验证。
+- **沿用已真机验证通过的 `r7` 桥接底座**：完整保持对《明日方舟》`2.7.91 (Build 76)` 与 `2.8.01 (Build 84)` 官服 / B 服切服登录的真机兼容。
+- **界面截图与文档同步**：更新首页与 `2.8.01` 自动适配导出实机截图，并同步更新 [docs/PROFILE_FORMAT.md](docs/PROFILE_FORMAT.md) 的 CLI 用法与 12 项 `fieldOffsets` 字段规范。
 
 ---
 

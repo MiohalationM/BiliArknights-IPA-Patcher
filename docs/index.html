@@ -6,7 +6,7 @@
   <title>明日方舟 B 服 iOS 补丁工具 · BiliArknights IPA Patcher</title>
   <meta name="description" content="在 iPhone / iPad 上直接给《明日方舟》官服砸壳 IPA 打上 B 服（哔哩哔哩）登录补丁，全程离线、十几秒生成待签名安装包。" />
   <meta name="keywords" content="明日方舟, B服, 哔哩哔哩, iOS, iPadOS, 砸壳 IPA, Arknights, Bilibili, IPA, TrollStore" />
-  <meta property="og:title" content="明日方舟 B 服 iOS 补丁工具 · v1.1.1" />
+  <meta property="og:title" content="明日方舟 B 服 iOS 补丁工具 · v1.1.2" />
   <meta property="og:description" content="支持 iOS / iPadOS 16.0+，本机离线给《明日方舟》官服砸壳 IPA 打上 B 服登录补丁，内置游戏内暗色切服菜单。" />
   <meta property="og:image" content="https://miohalationm.github.io/BiliArknights-IPA-Patcher/assets/screenshot-ingame.jpg" />
   <meta property="og:url" content="https://miohalationm.github.io/BiliArknights-IPA-Patcher/" />
@@ -557,7 +557,7 @@
         <a class="hide-sm" href="#preview">实机预览</a>
         <a class="hide-sm" href="#guide">使用流程</a>
         <a class="hide-sm" href="#features">核心特性</a>
-        <a class="nav-pill" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">下载 v1.1.1</a>
+        <a class="nav-pill" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">下载 v1.1.2</a>
       </nav>
     </div>
   </header>
@@ -566,7 +566,7 @@
     <section class="hero">
       <img class="app-icon" src="assets/app-icon.png" alt="明日方舟 B 服 iOS 补丁工具图标" />
       <div class="badge-row">
-        <span class="pill pill-accent"><span class="pill-dot"></span>v1.1.1 · Build 16</span>
+        <span class="pill pill-accent"><span class="pill-dot"></span>v1.1.2 · Build 17</span>
         <span class="pill">iOS / iPadOS 16.0+</span>
         <span class="pill">适配 2.7.91 ~ 2.8.01+</span>
         <span class="pill">全程离线打包</span>
@@ -577,7 +577,7 @@
         在 iPhone / iPad 上直接给《明日方舟》官服<strong>砸壳 IPA</strong> 打上 B 服（哔哩哔哩）登录补丁，无需电脑、全程离线、十几秒生成待签名安装包。
       </p>
       <div class="cta-row">
-        <a class="btn btn-primary" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">下载 v1.1.1 未签名 IPA</a>
+        <a class="btn btn-primary" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">下载 v1.1.2 未签名 IPA</a>
         <a class="btn btn-secondary" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher">GitHub 源码</a>
         <a class="btn btn-secondary" href="https://github.com/lazhire/Arknights-Bilibili-for-IOS">参考项目</a>
       </div>
@@ -588,8 +588,8 @@
           <div class="metric-label">支持 iPhone &amp; iPad · 兼容巨魔与自签</div>
         </div>
         <div class="metric-box">
-          <div class="metric-val">约 16.3 秒</div>
-          <div class="metric-label">2.79 GB 砸壳包「打包 + 复核」实测</div>
+          <div class="metric-val">约 16.4 秒</div>
+          <div class="metric-label">2.84 GB 砸壳包「打包 + 复核」实测</div>
         </div>
         <div class="metric-box">
           <div class="metric-val">100% 离线</div>
@@ -619,12 +619,12 @@
         <div class="shot-card">
           <img src="assets/screenshot-home.jpg" alt="App 首页与打包设置" data-zoom />
           <div class="shot-title">首页与打包设置</div>
-          <div class="shot-caption">一键选择砸壳 IPA，可视化切换带「B」角标桌面图标与新版自动适配</div>
+          <div class="shot-caption">一键选择砸壳 IPA，可视化切换带「B」角标桌面图标或保留原版图标</div>
         </div>
         <div class="shot-card">
           <img src="assets/screenshot-export.jpg" alt="打包完成与导出" data-zoom />
           <div class="shot-title">打包完成与一键导出</div>
-          <div class="shot-caption">2.79 GB 砸壳包真机实测「打包 + 完整性复核」总耗时 16.3 秒</div>
+          <div class="shot-caption">2.84 GB（2.8.01）砸壳包真机实测「打包 + 完整性复核」总耗时 16.4 秒</div>
         </div>
       </div>
     </section>
@@ -694,14 +694,14 @@
     <section class="block">
       <div class="release-card">
         <div class="release-top">
-          <h2>v1.1.1 (Build 16) 更新亮点</h2>
+          <h2>v1.1.2 (Build 17) 更新亮点</h2>
           <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">查看完整发布说明 →</a>
         </div>
         <ul class="release-list">
-          <li><strong>全面适配《明日方舟》2.8.01 (Build 84)（底座 r7）</strong>：兼容新版 SDK <code>m_sdkMeta</code> 惰性加载与 <code>onechannelGlobal</code> 同步，官服与 B 服切换登录均已在真机验证通过。</li>
-          <li><strong>动态 C# 字段偏移与 IL2CPP v27–v35 自探测</strong>：自动识别 92 字节等新元数据表步长、共享泛型单例以及全部 12 项关键 C# 成员字段偏移，大幅提升未来更新兼容性。</li>
-          <li><strong>精简界面与更新入口</strong>：新版自动适配默认后台开启，首页流程更专注，底部新增直达 GitHub Releases 的更新卡片。</li>
-          <li><strong>工程精简与校验加固</strong>：移除遗留的 <code>BinaryRangePatcher</code> 死代码并补齐动态字段回归测试。</li>
+          <li><strong>收紧自动适配安全护栏（fail-closed）</strong>：全部 6 项宿主字段缺失时不再静默回退 <code>2.7.91</code> 偏移，直接阻断导出并提示具体字段名称。</li>
+          <li><strong>宿主字段类型与 <code>Nullable&lt;bool&gt;</code> 布局核验</strong>：自动核对引用字段类型与 <code>m_isNativePlugin</code> 的 <code>System.Nullable&lt;bool&gt;</code> 两字节布局，并补齐正反合成样本单测。</li>
+          <li><strong>沿用真机验证通过的 <code>r7</code> 底座</strong>：持续兼容《明日方舟》<code>2.7.91 (Build 76)</code> 与 <code>2.8.01 (Build 84)</code> 官服 / B 服切服登录。</li>
+          <li><strong>页面截图与文档同步</strong>：更新新版首页与 <code>2.8.01</code> 打包导出实机截图，并更新 <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/blob/main/docs/PROFILE_FORMAT.md">PROFILE_FORMAT.md</a> CLI 用法与 12 项 <code>fieldOffsets</code> 规范。</li>
         </ul>
       </div>
     </section>
@@ -718,7 +718,7 @@
     </section>
 
     <footer>
-      <span>BiliArknights IPA Patcher · v1.1.1 · MIT License</span>
+      <span>BiliArknights IPA Patcher · v1.1.2 · MIT License</span>
       <span>
         <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/blob/main/docs/PROFILE_FORMAT.md">配置结构说明</a> ·
         参考项目：<a href="https://github.com/lazhire/Arknights-Bilibili-for-IOS">lazhire/Arknights-Bilibili-for-IOS</a>
