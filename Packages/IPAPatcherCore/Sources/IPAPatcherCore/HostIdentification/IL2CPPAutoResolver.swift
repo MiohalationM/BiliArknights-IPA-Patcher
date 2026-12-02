@@ -1300,12 +1300,12 @@ public struct IL2CPPAutoResolver: Sendable {
         }
 
         let fallbackOffsets: [UInt32] = [0x10, 0x18, 0x20, 0x28, 0x30, 0x38]
-        guard let compiledOffsets else {
+        guard let compiledOffsets, let sdkMetaSize else {
             return SDKMetaVerification(
                 fieldNames: matchedFields.map(\.name),
                 resolvedOffsets: fallbackOffsets,
                 exactByteOffsetsVerified: false,
-                diagnosticNote: "无法读取 U8.SDK.SDKMeta 的编译期 fieldOffsets，缺少精确字节偏移证据"
+                diagnosticNote: "无法读取 U8.SDK.SDKMeta 的编译期 fieldOffsets 或 instance_size，缺少精确实例大小与字节偏移证据"
             )
         }
 
@@ -1319,7 +1319,7 @@ public struct IL2CPPAutoResolver: Sendable {
                     "U8.SDK.SDKMeta 字段 \(entry.name) 编译期字节偏移无效（实际 0x\(String(rawOffset, radix: 16))）"
                 )
             }
-            if let sdkMetaSize, actualOffset + 8 > sdkMetaSize {
+            if actualOffset + 8 > sdkMetaSize {
                 throw PatchError.autoResolutionFailed(
                     "U8.SDK.SDKMeta 字段 \(entry.name) 偏移（0x\(String(actualOffset, radix: 16))）超出实例大小（\(sdkMetaSize)）"
                 )

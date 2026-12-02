@@ -174,6 +174,9 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
 
     public static func parseFlexibleUInt64(_ raw: Any?) -> UInt64? {
         if let n = raw as? NSNumber {
+            if CFGetTypeID(n) == CFBooleanGetTypeID() { return nil }
+            if CFNumberIsFloatType(n as CFNumber) { return nil }
+            if n.compare(NSNumber(value: 0)) == .orderedAscending { return nil }
             return n.uint64Value
         }
         if let s = raw as? String {

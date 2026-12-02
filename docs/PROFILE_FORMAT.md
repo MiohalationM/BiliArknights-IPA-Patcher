@@ -132,7 +132,7 @@ swift run --package-path Packages/IPAPatcherCore ipa-patcher-cli patch <input.ip
 | 键名 | 所属类型 / 字段 | 约束与预期类型 | 2.8.01 (Build 84) 参考值 |
 | --- | --- | --- | --- |
 | `sdkInterfaceInstance` | `U8.SDK.U8SDKInterface.m_instance` | 静态字段（相对 `static_fields`），类型须为 `U8.SDK.U8SDKInterface` | `0x0` |
-| `sdkInterfaceIsNativePlugin` | `U8.SDK.U8SDKInterface.m_isNativePlugin` | 实例字段（可非 8 字节对齐），类型须为 `System.Nullable<bool>`（2 字节 `{ hasValue, value }`） | `0xb8` |
+| `sdkInterfaceIsNativePlugin` | `U8.SDK.U8SDKInterface.m_isNativePlugin` | 实例字段（可非 8 字节对齐），校验为 `System.Nullable<bool>` 泛型及 `(bool, T)` 声明顺序 | `0xb8` |
 | `sdkInterfaceSDKMeta` | `U8.SDK.U8SDKInterface.m_sdkMeta` | 实例字段，类型须为 `U8.SDK.SDKMeta` | `0xc0` |
 | `sdkExternalToolsInstance` | `U8.SDK.SDKExternalTools.s_instance` | 静态字段（相对 `static_fields`），类型须为 `U8.SDK.SDKExternalTools` | `0x10` |
 | `sdkExternalToolsPlugin` | `U8.SDK.SDKExternalTools.s_plugin` | 静态字段（相对 `static_fields`），类型须为托管引用类型 | `0x18` |
@@ -154,5 +154,5 @@ swift run --package-path Packages/IPAPatcherCore ipa-patcher-cli patch <input.ip
 2. `NetworkConfig`（`get_networkConfig` 返回值结构体）：值类型，共 **104 字节**（12 个连续 `System.String` 指针 + 1 个 `bool` 开发服标记位于 `+0x60`）。
 3. `NetworkOverride`（`OverrideNetworkOptions` 覆盖参数）：共 **112 字节**（`enabled` 标志 + 7 字节对齐 + 嵌套 `NetworkConfig` 位于 `+0x08`）。
 4. Unity IL2CPP 对象与类头偏移：`Il2CppString.length` (`+0x10`)、`chars` (`+0x14`)；`Il2CppClass.static_fields` (`+0xb8`)、`rgctx_data` (`+0xc0`)、`cctor_finished_or_no_cctor` (`+0xe0`)、`initialized_and_no_error` (`+0x136`)；`MethodInfo.methodPointer` (`+0x00`)、`klass` (`+0x20`)。
-5. 宿主必需字段与类型校验：`IL2CPPAutoResolver` 要求上述全部 12 项字段在 `global-metadata.dat` 与编译期 `fieldOffsets` / `typeDefinitionsSizes` 中均存在、未越出对象实例大小、且字段类型符合预期（包括 `m_isNativePlugin` 仍为 2 字节 `System.Nullable<bool>`）；任一项缺失或类型变化都会阻断导出，不会静默回退到旧偏移。
+5. 宿主必需字段与类型校验：`IL2CPPAutoResolver` 要求上述全部 12 项字段在 `global-metadata.dat` 与编译期 `fieldOffsets` / `typeDefinitionsSizes` 中均存在（含 `SDKMeta` 实例大小）、未越出对象实例大小、且字段类型与声明顺序符合预期（包含核验 `m_isNativePlugin` 为 `System.Nullable<bool>` 且 `Nullable<T>` 实例字段声明顺序为 `(bool, T)`）；任一项缺失或类型变化都会阻断导出，不会静默回退到旧偏移。
 6. 严格缺键保护：自动适配与显式配置导出的 `ABRuntimeProfile.plist` 均会完整写入除可选 `networkerExpectedClass` 外的 13 项 `il2cppOffsets` 及 12 项 `fieldOffsets`，确保运行时完全按当版实际布局执行。

@@ -158,6 +158,34 @@ final class IL2CPPAndOptionsTests: XCTestCase {
         XCTAssertThrowsError(try RuntimeOffsetProfile.decode(from: missingOffsetJSON)) { err in
             XCTAssertTrue(err.localizedDescription.contains("getCurrentSceneFn"), "Expected missing key name, got \(err.localizedDescription)")
         }
+
+        // 5. Reject non-integer / negative / boolean NSNumber values in plist `fieldOffsets` and `il2cppOffsets`.
+        let validPlistObj = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: plistData, options: [], format: nil) as? [String: Any]
+        )
+        let badFieldNumbers: [Any] = [
+            NSNumber(value: 16.9),
+            NSNumber(value: -0.5),
+            NSNumber(value: -16),
+            NSNumber(value: true),
+        ]
+        for badVal in badFieldNumbers {
+            var mutated = validPlistObj
+            var fieldDict = (mutated["fieldOffsets"] as? [String: Any]) ?? [:]
+            fieldDict["sdkMetaAppID"] = badVal
+            mutated["fieldOffsets"] = fieldDict
+            let badPlistData = try PropertyListSerialization.data(fromPropertyList: mutated, format: .binary, options: 0)
+            XCTAssertThrowsError(
+                try RuntimeOffsetProfile.decode(from: badPlistData),
+                "Expected decode failure for plist fieldOffset=\(badVal)"
+            )
+        }
+        var intFieldPlist = validPlistObj
+        var intFieldDict = (intFieldPlist["fieldOffsets"] as? [String: Any]) ?? [:]
+        intFieldDict["sdkMetaAppID"] = NSNumber(value: 16)
+        intFieldPlist["fieldOffsets"] = intFieldDict
+        let intPlistData = try PropertyListSerialization.data(fromPropertyList: intFieldPlist, format: .binary, options: 0)
+        XCTAssertEqual(try RuntimeOffsetProfile.decode(from: intPlistData).fieldOffsets?.sdkMetaAppID, 0x10)
     }
 
     func testManualProfileMismatchedTextDigestRejectedBeforeWritingOutput() throws {
@@ -927,6 +955,44 @@ final class IL2CPPAndOptionsTests: XCTestCase {
             "Expected m_overrideNetworkConfigs type mismatch reason, got: \(valueTypeConfigsReport.unverifiedReasons)"
         )
     }
+
+    func testIL2CPPAutoResolverRejectsMissingSDKMetaInstanceSize() throws {
+        let fixture = try SyntheticIL2CPPFixture.build(
+            useChainedFixups: true,
+            networkConfigStringFields: 12,
+            networkConfigDevOffsetOverride: nil,
+            networkConfigSizeOverride: nil,
+            emitAmbiguousDoubleIntersect: false,
+            emitDuplicateNetworkerSlotInDataConst: false,
+            typeDefStride: 92,
+            useSharedObjectSingleton: true,
+            omitSDKMetaInstanceSize: true
+        )
+        let host = HostIPAProfile(
+            sourceFileName: "Arknights-2.9.0-missing-sdkmeta-size.ipa",
+            sourceFileSize: 123_456,
+            appRoot: "Payload/Arknights.app/",
+            displayName: "明日方舟",
+            bundleID: "com.hypergryph.arknights",
+            version: "2.9.0",
+            build: "93",
+            executableName: "Arknights",
+            minimumOSVersion: "13.0",
+            entryCount: 10,
+            binaries: []
+        )
+        let report = try IL2CPPAutoResolver().resolve(
+            globalMetadataData: fixture.globalMetadata,
+            unityFrameworkData: fixture.unityFramework,
+            hostProfile: host
+        )
+        XCTAssertFalse(report.isConfirmedCompatible)
+        XCTAssertNil(report.profile)
+        XCTAssertTrue(
+            report.unverifiedReasons.contains { $0.contains("SDKMeta") && $0.contains("instance_size") },
+            "Expected missing SDKMeta instance_size reason, got: \(report.unverifiedReasons)"
+        )
+    }
 }
 
 // MARK: - Synthetic IL2CPP v29 + ARM64 Mach-O Fixture Builder (with Parameters, FieldOffsets & TypeDefinitionSizes)
@@ -952,7 +1018,8 @@ private struct SyntheticIL2CPPFixture {
         omitHostFields: Set<String> = [],
         overrideIsNativePluginTypeIndex: Int32? = nil,
         overrideSDKMetaFieldTypeIndex: Int32? = nil,
-        overrideNetworkerConfigsTypeIndex: Int32? = nil
+        overrideNetworkerConfigsTypeIndex: Int32? = nil,
+        omitSDKMetaInstanceSize: Bool = false
     ) throws -> SyntheticIL2CPPFixture {
         var strBytes = Data([0])
         var strMap: [String: UInt32] = ["": 0]
@@ -1505,7 +1572,9 @@ private struct SyntheticIL2CPPFixture {
         putU64(&macho, at: Int(typeSizesPtrArrayRVA) + 2 * 8, encodePtr(netCfgSizeStructRVA))
         putU64(&macho, at: Int(typeSizesPtrArrayRVA) + 3 * 8, encodePtr(networkerSizeStructRVA))
         putU64(&macho, at: Int(typeSizesPtrArrayRVA) + 4 * 8, encodePtr(sdkInterfaceSizeStructRVA))
-        putU64(&macho, at: Int(typeSizesPtrArrayRVA) + 6 * 8, encodePtr(sdkMetaSizeStructRVA))
+        if !omitSDKMetaInstanceSize {
+            putU64(&macho, at: Int(typeSizesPtrArrayRVA) + 6 * 8, encodePtr(sdkMetaSizeStructRVA))
+        }
         putU64(&macho, at: Int(typeSizesPtrArrayRVA) + 8 * 8, encodePtr(netOverrideSizeStructRVA))
 
         // Il2CppMetadataRegistration at 0x8800
