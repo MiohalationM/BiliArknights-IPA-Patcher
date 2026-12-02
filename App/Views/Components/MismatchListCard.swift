@@ -4,7 +4,6 @@ import SwiftUI
 struct MismatchListCard: View {
     let report: IncompatibilityReport
     let onRetry: () -> Void
-    let onImportManualProfile: () -> Void
     let onReturnHome: () -> Void
 
     @State private var showDiagnosticDetails = false
@@ -59,7 +58,7 @@ struct MismatchListCard: View {
                         .font(.caption)
                         .foregroundStyle(AppTheme.brandCyan)
                         .padding(.top, 2)
-                    Text("解决方法：可以直接导入新版手工配置文件（.json / .plist），无需等待或重装本工具。")
+                    Text("提示：如果这是《明日方舟》刚发布的新版本，你可以展开下方诊断详情截图反馈，或等待工具更新适配。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -123,13 +122,6 @@ struct MismatchListCard: View {
                     Label("重新选择砸壳 IPA", systemImage: "doc.badge.plus")
                 }
                 .buttonStyle(AppPrimaryButtonStyle())
-
-                if !report.isEncrypted && !isWrongApp {
-                    Button(action: onImportManualProfile) {
-                        Label("导入新版配置文件（.json / .plist）", systemImage: "square.and.arrow.down")
-                    }
-                    .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan))
-                }
 
                 Button(action: onReturnHome) {
                     Text("返回首页")

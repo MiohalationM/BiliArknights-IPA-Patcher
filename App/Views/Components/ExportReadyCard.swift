@@ -6,16 +6,11 @@ struct ExportReadyCard: View {
     let exportedFileName: String?
     let exportNotice: String?
     let onExport: () -> Void
-    let onExportProfileJSON: (RuntimeOffsetProfile, @escaping (String, Bool) -> Void) -> Void
-    let onCopyProfileJSON: (RuntimeOffsetProfile) -> Bool
     let onDeleteAndFreeSpace: () -> Void
     let onSelectAnother: () -> Void
 
     @State private var showDeleteConfirmation = false
     @State private var showTechnicalSummary = false
-    @State private var profileShareNotice: String?
-    @State private var profileShareIsError = false
-    @State private var copiedAutoProfile = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -126,61 +121,6 @@ struct ExportReadyCard: View {
             }
             .font(.footnote.weight(.medium))
             .foregroundStyle(.secondary)
-
-            // Auto-adapted new version shareable profile box
-            if let autoProfile = result.generatedRuntimeProfile {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "sparkles")
-                            .foregroundStyle(.indigo)
-                        Text("已自动生成新版本配置文件，可导出分享给其他玩家：")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack(spacing: 8) {
-                        Button {
-                            onExportProfileJSON(autoProfile) { msg, isErr in
-                                profileShareNotice = msg
-                                profileShareIsError = isErr
-                            }
-                        } label: {
-                            Label("导出配置 JSON", systemImage: "square.and.arrow.up")
-                        }
-                        .buttonStyle(AppSecondaryButtonStyle(tint: .indigo, compact: true))
-
-                        Button {
-                            if onCopyProfileJSON(autoProfile) {
-                                copiedAutoProfile = true
-                                Task {
-                                    try? await Task.sleep(nanoseconds: 2_500_000_000)
-                                    copiedAutoProfile = false
-                                }
-                            }
-                        } label: {
-                            Label(
-                                copiedAutoProfile ? "已复制 JSON" : "复制 JSON",
-                                systemImage: copiedAutoProfile ? "checkmark.circle.fill" : "doc.on.doc"
-                            )
-                        }
-                        .buttonStyle(
-                            AppSecondaryButtonStyle(
-                                tint: copiedAutoProfile ? .green : .indigo,
-                                compact: true
-                            )
-                        )
-                    }
-                    if let profileShareNotice {
-                        Text(profileShareNotice)
-                            .font(.caption2)
-                            .foregroundStyle(profileShareIsError ? .orange : .green)
-                    }
-                }
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .fill(Color.indigo.opacity(0.08))
-                )
-            }
 
             // Primary & secondary actions
             VStack(spacing: 10) {

@@ -10,8 +10,6 @@
 		0F917D4CE8F02B7B0A453076 /* HeroActionCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E5B2CC392D471159F153A53 /* HeroActionCard.swift */; };
 		1F0A9268CD405B44025D421D /* TempWorkspaceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC3BFB8530E63C8C1BFADAC /* TempWorkspaceManager.swift */; };
 		2E1567ADC9589E4FB89F4BB0 /* SystemDocumentExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2965983E5D9A94C84336133 /* SystemDocumentExporter.swift */; };
-		3136BA88E4FC10B0A94BA598 /* CustomProfileStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15CDA2A6B4EF61A83A12080C /* CustomProfileStore.swift */; };
-		4AFCE094033CEC837E1D3258 /* ProfileManagerSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0057A1D7F1D974C8F521357D /* ProfileManagerSheet.swift */; };
 		628413AAB8BCF95279D25BFC /* PatchSessionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2771D6B6CE07C9CA68BDB43F /* PatchSessionState.swift */; };
 		7DB13B55A3A0F076824DFC5C /* QuickGuideSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 826AB6973EBE8C79F2BBCCBE /* QuickGuideSheet.swift */; };
 		7E714D17F5CAC30C69BF285E /* PipelineProgressCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08659889F6B4B0E6BF731198 /* PipelineProgressCard.swift */; };
@@ -29,10 +27,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		0057A1D7F1D974C8F521357D /* ProfileManagerSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileManagerSheet.swift; sourceTree = "<group>"; };
 		0817339E77644FEE322E37C1 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		08659889F6B4B0E6BF731198 /* PipelineProgressCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineProgressCard.swift; sourceTree = "<group>"; };
-		15CDA2A6B4EF61A83A12080C /* CustomProfileStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomProfileStore.swift; sourceTree = "<group>"; };
 		200BF4C4857D77652EB86443 /* PatchOptionsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchOptionsCard.swift; sourceTree = "<group>"; };
 		2771D6B6CE07C9CA68BDB43F /* PatchSessionState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchSessionState.swift; sourceTree = "<group>"; };
 		399FB2607E7CAC65B9D8673C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -76,7 +72,6 @@
 		04CD8663301BCE3C27EE4C19 /* Services */ = {
 			isa = PBXGroup;
 			children = (
-				15CDA2A6B4EF61A83A12080C /* CustomProfileStore.swift */,
 				89F1ED4026F8CF9CFF2708A6 /* PatchPipelineViewModel.swift */,
 				BAC3BFB8530E63C8C1BFADAC /* TempWorkspaceManager.swift */,
 			);
@@ -92,7 +87,6 @@
 				8F70F3A342037B99A39C5920 /* MismatchListCard.swift */,
 				200BF4C4857D77652EB86443 /* PatchOptionsCard.swift */,
 				08659889F6B4B0E6BF731198 /* PipelineProgressCard.swift */,
-				0057A1D7F1D974C8F521357D /* ProfileManagerSheet.swift */,
 				826AB6973EBE8C79F2BBCCBE /* QuickGuideSheet.swift */,
 				A4BF388D5EF77A4CC6242F58 /* StorageStatusCard.swift */,
 			);
@@ -242,7 +236,6 @@
 				BE584C272CA6A37648D5F4FE /* AppTheme.swift in Sources */,
 				E9738C3B9A0C533B630DC209 /* ArknightsPatcherApp.swift in Sources */,
 				9E841AE1D0A2AD76191A9E59 /* ContentView.swift in Sources */,
-				3136BA88E4FC10B0A94BA598 /* CustomProfileStore.swift in Sources */,
 				CB01203BD01040DE1C67F079 /* ExportReadyCard.swift in Sources */,
 				0F917D4CE8F02B7B0A453076 /* HeroActionCard.swift in Sources */,
 				BB355591E8E209627164ACE5 /* HostMetadataCard.swift in Sources */,
@@ -251,7 +244,6 @@
 				9A10155C26FA5292D0153277 /* PatchPipelineViewModel.swift in Sources */,
 				628413AAB8BCF95279D25BFC /* PatchSessionState.swift in Sources */,
 				7E714D17F5CAC30C69BF285E /* PipelineProgressCard.swift in Sources */,
-				4AFCE094033CEC837E1D3258 /* ProfileManagerSheet.swift in Sources */,
 				7DB13B55A3A0F076824DFC5C /* QuickGuideSheet.swift in Sources */,
 				918BCB32FAE9C9EE5433FC4C /* StorageStatusCard.swift in Sources */,
 				2E1567ADC9589E4FB89F4BB0 /* SystemDocumentExporter.swift in Sources */,
@@ -393,7 +385,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
@@ -402,7 +394,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.biios.arknights-patcher";
 				PRODUCT_NAME = ArknightsPatcher;
 				SDKROOT = iphoneos;
@@ -417,7 +409,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 15;
+				CURRENT_PROJECT_VERSION = 16;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
@@ -426,7 +418,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.1.1;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.biios.arknights-patcher";
 				PRODUCT_NAME = ArknightsPatcher;
 				SDKROOT = iphoneos;

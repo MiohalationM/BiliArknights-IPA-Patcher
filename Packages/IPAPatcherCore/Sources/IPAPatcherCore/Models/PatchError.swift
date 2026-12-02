@@ -19,7 +19,6 @@ public enum PatchError: Error, LocalizedError, Sendable {
     case machOInjectionFailed(binaryPath: String, reason: String)
     case invalidCustomProfile(String)
     case autoResolutionFailed(String)
-    case preimageMismatch(binaryPath: String, offset: Int)
     case invalidPatchedMetadata(String)
     case encryptedOutputBinary(String)
     case outputVerificationFailed(String)
@@ -55,8 +54,6 @@ public enum PatchError: Error, LocalizedError, Sendable {
             return "配置文件格式有误"
         case .autoResolutionFailed:
             return "新版本自动适配未通过"
-        case .preimageMismatch:
-            return "补丁位置原始字节不匹配"
         case .invalidPatchedMetadata, .encryptedOutputBinary:
             return "补丁元数据校验失败"
         case .outputVerificationFailed:
@@ -111,8 +108,6 @@ public enum PatchError: Error, LocalizedError, Sendable {
             return "手工适配配置校验失败：\(detail)"
         case .autoResolutionFailed(let detail):
             return "本机自动定位 IL2CPP 偏移失败：\(detail)"
-        case .preimageMismatch(let binaryPath, let offset):
-            return "目标二进制 \(binaryPath) 在偏移 0x\(String(offset, radix: 16)) 处的原始字节与补丁预期不一致，可能已打过补丁或不属于匹配的构建版本。"
         case .invalidPatchedMetadata(let detail):
             return "补丁应用后的 Info.plist 校验失败：\(detail)"
         case .encryptedOutputBinary(let path):

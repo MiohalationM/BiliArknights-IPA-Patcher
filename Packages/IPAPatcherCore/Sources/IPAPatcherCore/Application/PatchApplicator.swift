@@ -184,22 +184,15 @@ public struct PatchApplicator: Sendable {
             overlay[runtimePlistPath] = try rtProfile.encodeToRuntimeProfilePlistData()
         }
 
-        var binariesToModify = Set<String>()
-        if configuration.adaptationMode == .builtInVerified {
-            for p in manifest.binaryPatches.keys {
-                binariesToModify.insert(p)
-            }
-        }
-        if let dynSpec = manifest.dynamicDylibInjection {
-            binariesToModify.insert(dynSpec.targetBinary)
-        } else if configuration.adaptationMode != .builtInVerified {
+        guard let dynSpec = manifest.dynamicDylibInjection else {
             throw PatchError.unsupportedManifestProfile("当前补丁底座不支持动态 Mach-O 注入")
         }
 
         let unityRelPath = manifest.appRoot + "Frameworks/UnityFramework.framework/UnityFramework"
+        let binaryPath = dynSpec.targetBinary
         var hostModifiedPaths = Set<String>()
 
-        for binaryPath in binariesToModify.sorted() {
+        do {
             try Task.checkCancellation()
             var raw: Data
             if binaryPath == unityRelPath {
@@ -275,17 +268,11 @@ public struct PatchApplicator: Sendable {
                 }
             }
 
-            if configuration.adaptationMode == .builtInVerified,
-               let patchSpec = manifest.binaryPatches[binaryPath] {
-                raw = try BinaryRangePatcher.apply(raw: raw, spec: patchSpec, binaryPath: binaryPath)
-            }
-            if let dynSpec = manifest.dynamicDylibInjection, dynSpec.targetBinary == binaryPath {
-                _ = try MachODylibInjector.injectInPlace(
-                    dylibLoadPath: dynSpec.dylibLoadPath,
-                    into: &raw,
-                    binaryPath: binaryPath
-                )
-            }
+            _ = try MachODylibInjector.injectInPlace(
+                dylibLoadPath: dynSpec.dylibLoadPath,
+                into: &raw,
+                binaryPath: binaryPath
+            )
             overlay[binaryPath] = raw
             hostModifiedPaths.insert(binaryPath)
         }

@@ -3,6 +3,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
+    private static let githubReleasesURL = URL(string: "https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases")!
+
     @StateObject private var viewModel = PatchPipelineViewModel()
     @State private var isShowingQuickGuide = false
 
@@ -44,11 +46,7 @@ struct ContentView: View {
                         )
 
                         PatchOptionsCard(
-                            applyCustomBiliIcons: $viewModel.applyCustomBiliIcons,
-                            enableAutoAdaptation: $viewModel.enableAutoAdaptation,
-                            customProfileCount: viewModel.customProfiles.count,
-                            builtInVersionLabel: viewModel.builtInKit?.manifest.version ?? BuiltInKitRepository.activeVersion,
-                            onManageProfiles: { viewModel.openProfileManager() }
+                            applyCustomBiliIcons: $viewModel.applyCustomBiliIcons
                         )
 
                         StorageStatusCard(
@@ -77,7 +75,6 @@ struct ContentView: View {
                         MismatchListCard(
                             report: report,
                             onRetry: { viewModel.openFileImporter() },
-                            onImportManualProfile: { viewModel.openProfileManager() },
                             onReturnHome: { viewModel.returnToHomeKeepingOutput() }
                         )
                         HostMetadataCard(profile: hostProfile, isMatched: false)
@@ -104,12 +101,6 @@ struct ContentView: View {
                             exportedFileName: nil,
                             exportNotice: exportNotice,
                             onExport: { viewModel.presentExporter() },
-                            onExportProfileJSON: { profile, noticeHandler in
-                                viewModel.exportRuntimeProfileJSON(profile, onNotice: noticeHandler)
-                            },
-                            onCopyProfileJSON: { profile in
-                                viewModel.copyRuntimeProfileJSON(profile)
-                            },
                             onDeleteAndFreeSpace: { viewModel.deleteLocalOutputAndFreeSpace() },
                             onSelectAnother: { viewModel.returnToHomeKeepingOutput() }
                         )
@@ -121,12 +112,6 @@ struct ContentView: View {
                             exportedFileName: exportedFileName,
                             exportNotice: nil,
                             onExport: { viewModel.presentExporter() },
-                            onExportProfileJSON: { profile, noticeHandler in
-                                viewModel.exportRuntimeProfileJSON(profile, onNotice: noticeHandler)
-                            },
-                            onCopyProfileJSON: { profile in
-                                viewModel.copyRuntimeProfileJSON(profile)
-                            },
                             onDeleteAndFreeSpace: { viewModel.deleteLocalOutputAndFreeSpace() },
                             onSelectAnother: { viewModel.returnToHomeKeepingOutput() }
                         )
@@ -160,27 +145,6 @@ struct ContentView: View {
             }
             .sheet(isPresented: $isShowingQuickGuide) {
                 QuickGuideSheet()
-            }
-            .sheet(isPresented: $viewModel.isShowingProfileManager) {
-                ProfileManagerSheet(
-                    customProfiles: viewModel.customProfiles,
-                    feedbackMessage: viewModel.profileFeedbackMessage,
-                    feedbackIsError: viewModel.profileFeedbackIsError,
-                    builtInKit: viewModel.builtInKit,
-                    builtInKitError: viewModel.builtInKitCheckError,
-                    isCheckingBuiltInKit: viewModel.isCheckingBuiltInKit,
-                    isRunningSelfCheck: viewModel.isRunningSelfCheck,
-                    selfCheckStatus: viewModel.selfCheckStatus,
-                    selfCheckError: viewModel.selfCheckError,
-                    selfCheckResult: viewModel.selfCheckResult,
-                    onImportProfile: { viewModel.importCustomProfileFromFiles() },
-                    onDeleteProfile: { profile in viewModel.deleteCustomProfile(profile) },
-                    onRunSelfCheck: { viewModel.runAutoResolverSelfCheckFromFiles() },
-                    onCancelSelfCheck: { viewModel.cancelAutoResolverSelfCheck() },
-                    onExportResolvedProfile: { profile in viewModel.exportRuntimeProfileJSON(profile) },
-                    onCopyResolvedProfile: { profile in viewModel.copyRuntimeProfileJSON(profile) },
-                    onRecheckBuiltInKit: { viewModel.verifyBuiltInKitInBackground() }
-                )
             }
             .onOpenURL { url in
                 viewModel.handleIncomingOpenURL(url)
@@ -232,13 +196,46 @@ struct ContentView: View {
         .appCard(cornerRadius: 22)
     }
 
+    private var appVersionSummary: String {
+        let info = Bundle.main.infoDictionary
+        let version = (info?["CFBundleShortVersionString"] as? String) ?? "1.1.1"
+        let build = (info?["CFBundleVersion"] as? String) ?? "16"
+        return "\(version) (Build \(build))"
+    }
+
     private var footerNotice: some View {
-        Text("仅支持砸壳 IPA · 导出后需用巨魔或自签安装 · 全程离线不联网")
-            .font(.caption2)
-            .foregroundStyle(.tertiary)
-            .multilineTextAlignment(.center)
-            .padding(.top, 4)
-            .padding(.bottom, 18)
+        VStack(spacing: 12) {
+            if !viewModel.state.isProcessing {
+                Link(destination: Self.githubReleasesURL) {
+                    HStack(spacing: 12) {
+                        IconBadge(systemName: "arrow.down.circle.fill", color: AppTheme.brandCyan, size: 32, iconScale: 0.48)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("GitHub 项目与更新")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.primary)
+                            Text("当前版本 v\(appVersionSummary) · 打开 GitHub 获取最新版")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.up.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .appCard(cornerRadius: 16)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Text("仅支持砸壳 IPA · 导出后需用巨魔或自签安装 · 打包过程全程离线")
+                .font(.caption2)
+                .foregroundStyle(.tertiary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 18)
     }
 }
 

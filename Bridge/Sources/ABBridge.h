@@ -27,6 +27,14 @@ typedef struct {
     uint64_t clearAuthStatusFn;
     uint64_t clearLoginStatusFn;
     uint64_t getCurrentSceneFn;
+
+    uint32_t sdkInterfaceInstanceFieldOffset;
+    uint32_t sdkInterfaceIsNativePluginFieldOffset;
+    uint32_t sdkInterfaceSDKMetaFieldOffset;
+    uint32_t sdkExternalToolsInstanceFieldOffset;
+    uint32_t sdkExternalToolsPluginFieldOffset;
+    uint32_t networkerOverrideConfigsFieldOffset;
+    uint32_t sdkMetaFieldOffsets[6];
 } ABRuntimeOffsetProfile;
 
 extern ABLoginCoordinator *ABCurrent;
@@ -72,4 +80,7 @@ UIWindow *ABCurrentWindow(void);
 - (NSDictionary *)sdkParams;
 - (void)setSdkParams:(NSDictionary *)params;
 - (BOOL)isInitCompleted;
+@optional
+- (NSDictionary *)onechannelGlobal;
+- (void)setOnechannelGlobal:(NSDictionary *)config;
 @end

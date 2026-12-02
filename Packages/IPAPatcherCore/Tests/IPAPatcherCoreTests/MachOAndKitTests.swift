@@ -38,33 +38,16 @@ final class MachOAndKitTests: XCTestCase {
         XCTAssertThrowsError(try MachOParser.parseSlices(data: nestedFat, binaryPath: "NestedFat"))
     }
 
-    func testBinaryRangePatcherValidatesBeforeAndAfterSHA256() throws {
-        let original = Data([0x10, 0x20, 0x30, 0x40, 0x50])
-        let expectedPatched = Data([0x10, 0xAA, 0xBB, 0x40, 0x50])
-        let beforeSHA = SHA256.hash(data: original).hexString
-        let afterSHA = SHA256.hash(data: expectedPatched).hexString
-
-        let validSpec = PatchKitManifest.BinaryPatchSpec(
-            beforeSHA256: beforeSHA,
-            afterSHA256: afterSHA,
-            ranges: [.init(offset: 1, before: "2030", after: "aabb")]
-        )
-        let patched = try BinaryRangePatcher.apply(raw: original, spec: validSpec, binaryPath: "TestBin")
-        XCTAssertEqual(patched, expectedPatched)
-
-        let wrongBeforeSpec = PatchKitManifest.BinaryPatchSpec(
-            beforeSHA256: String(repeating: "0", count: 64),
-            afterSHA256: afterSHA,
-            ranges: [.init(offset: 1, before: "2030", after: "aabb")]
-        )
-        XCTAssertThrowsError(try BinaryRangePatcher.apply(raw: original, spec: wrongBeforeSpec, binaryPath: "TestBin"))
-
-        let wrongAfterSpec = PatchKitManifest.BinaryPatchSpec(
-            beforeSHA256: beforeSHA,
-            afterSHA256: String(repeating: "f", count: 64),
-            ranges: [.init(offset: 1, before: "2030", after: "aabb")]
-        )
-        XCTAssertThrowsError(try BinaryRangePatcher.apply(raw: original, spec: wrongAfterSpec, binaryPath: "TestBin"))
+    private func decodeHex(_ hex: String) -> Data {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(hex.count / 2)
+        var idx = hex.startIndex
+        while idx < hex.endIndex {
+            let next = hex.index(idx, offsetBy: 2)
+            bytes.append(UInt8(hex[idx..<next], radix: 16)!)
+            idx = next
+        }
+        return Data(bytes)
     }
 
     func testDynamicMachOInjectorMatchesBaselineAndBlocksDuplicateInjection() throws {
@@ -86,13 +69,11 @@ final class MachOAndKitTests: XCTestCase {
         XCTAssertEqual(report.commandSize, 72)
         XCTAssertEqual(report.previousLoadCommandCount, 0x61)
         XCTAssertEqual(report.newLoadCommandCount, 0x62)
-        XCTAssertEqual(injected[16..<24], try BinaryRangePatcher.decodeHex("62000000202b0000", binaryPath: "UnityFramework", offset: 16))
+        XCTAssertEqual(injected[16..<24], decodeHex("62000000202b0000"))
         XCTAssertEqual(
             injected[11000..<11072],
-            try BinaryRangePatcher.decodeHex(
-                "0c00000048000000180000000000000000000100000001004065786563757461626c655f706174682f4672616d65776f726b732f41424c6f67696e4272696467652e64796c696200",
-                binaryPath: "UnityFramework",
-                offset: 11000
+            decodeHex(
+                "0c00000048000000180000000000000000000100000001004065786563757461626c655f706174682f4672616d65776f726b732f41424c6f67696e4272696467652e64796c696200"
             )
         )
 
@@ -160,7 +141,7 @@ final class MachOAndKitTests: XCTestCase {
         XCTAssertEqual(kits.count, 1)
         let kit = kits[0]
         XCTAssertEqual(kit.manifestSHA256, BuiltInKitRepository.lockedManifestSHA256)
-        XCTAssertEqual(kit.manifest.revision, "7.5-2.7.91-bridge-carrier-r5")
+        XCTAssertEqual(kit.manifest.revision, "7.5-2.7.91-bridge-carrier-r7")
         XCTAssertEqual(kit.manifest.version, "2.7.91")
         XCTAssertEqual(kit.manifest.build, "76")
         XCTAssertEqual(kit.payloadEntryCount, 206)
@@ -199,7 +180,7 @@ final class MachOAndKitTests: XCTestCase {
         guard case .matched(let config) = matchResult else {
             return XCTFail("Expected exact match")
         }
-        XCTAssertEqual(config.manifest.revision, "7.5-2.7.91-bridge-carrier-r5")
+        XCTAssertEqual(config.manifest.revision, "7.5-2.7.91-bridge-carrier-r7")
 
         // 2. Incompatible IPA with multiple mismatches simultaneously
         var badConfig = SyntheticIPABuilder.Configuration()

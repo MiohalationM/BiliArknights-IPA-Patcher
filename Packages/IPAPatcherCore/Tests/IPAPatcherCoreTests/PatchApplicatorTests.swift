@@ -85,7 +85,7 @@ final class PatchApplicatorTests: XCTestCase {
         let patchedPlistData = try swiftReader.readData(named: "Payload/Arknights.app/Info.plist")
         let plistObj = try PropertyListSerialization.propertyList(from: patchedPlistData, options: [], format: nil)
         let plist = try XCTUnwrap(plistObj as? [String: Any])
-        XCTAssertEqual(plist["ABPackagingRevision"] as? String, "7.5-2.7.91-bridge-carrier-r5")
+        XCTAssertEqual(plist["ABPackagingRevision"] as? String, "7.5-2.7.91-bridge-carrier-r7")
         XCTAssertEqual(plist["CFBundleShortVersionString"] as? String, "2.7.91")
         let u8 = try XCTUnwrap(plist["U8SDK"] as? [String: Any])
         XCTAssertEqual(u8["Channel"] as? Int, 2)
@@ -153,7 +153,7 @@ final class PatchApplicatorTests: XCTestCase {
         let manifest = kitCtx.manifest
 
         var cfg = SyntheticIPABuilder.Configuration()
-        cfg.corruptPreimage = true
+        cfg.corruptHeaderGap = true
         let badGapIPA = tempDir.appendingPathComponent("dirty-gap.ipa")
         try SyntheticIPABuilder.createSyntheticIPA(at: badGapIPA, manifest: manifest, config: cfg)
 

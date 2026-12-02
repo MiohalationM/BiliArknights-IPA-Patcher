@@ -72,9 +72,7 @@ enum SyntheticIPABuilder {
             "version": BuiltInKitRepository.activeVersion,
             "build": BuiltInKitRepository.activeBuild,
             "app_root": appRoot,
-            "input_hash_allowlist_used": false,
             "host_binaries": hostBinaries,
-            "binary_patches": [String: Any](),
             "dynamic_dylib_injection": [
                 "target_binary": appRoot + "Frameworks/UnityFramework.framework/UnityFramework",
                 "dylib_load_path": "@executable_path/Frameworks/ABLoginBridge.dylib",
@@ -111,7 +109,7 @@ enum SyntheticIPABuilder {
         var encryptMainBinary: Bool = false
         var makeFatUnityBinary: Bool = false
         var overrideUnityUUID: String? = nil
-        var corruptPreimage: Bool = false
+        var corruptHeaderGap: Bool = false
         var preInjectBridge: Bool = false
         var includeStoreSignatures: Bool = true
         var extraResourceBytes: Int = 256 * 1024
@@ -273,7 +271,7 @@ enum SyntheticIPABuilder {
                     targetSizeOfCmds: 0x2ad8,
                     trailingZeroBytes: 4096
                 )
-                if config.corruptPreimage {
+                if config.corruptHeaderGap {
                     unity[11000] = 0xAA
                 }
                 if config.preInjectBridge {

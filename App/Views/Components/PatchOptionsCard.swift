@@ -3,10 +3,6 @@ import SwiftUI
 
 struct PatchOptionsCard: View {
     @Binding var applyCustomBiliIcons: Bool
-    @Binding var enableAutoAdaptation: Bool
-    let customProfileCount: Int
-    let builtInVersionLabel: String
-    let onManageProfiles: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -59,59 +55,7 @@ struct PatchOptionsCard: View {
                     .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 18)
-            .padding(.bottom, 14)
-
-            Divider()
-                .padding(.leading, 58)
-
-            // Row 2: Auto-adaptation switch
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle(isOn: $enableAutoAdaptation) {
-                    HStack(spacing: 10) {
-                        IconBadge(systemName: "sparkles", color: .indigo, size: 30)
-                        Text("游戏更新后自动适配")
-                            .font(.subheadline.weight(.semibold))
-                    }
-                }
-                .tint(AppTheme.brandCyan)
-
-                Text("当游戏更新到新版本时自动分析并适配，建议保持开启")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 40)
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
-
-            Divider()
-                .padding(.leading, 58)
-
-            // Row 3: Manual profile management & developer tools
-            Button(action: onManageProfiles) {
-                HStack(spacing: 10) {
-                    IconBadge(systemName: "slider.horizontal.3", color: .teal, size: 30)
-
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("版本配置与高级工具")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Text(profileSummaryText)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                }
-                .padding(.horizontal, 18)
-                .padding(.vertical, 13)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            .padding(.bottom, 16)
         }
         .appCard(cornerRadius: 20)
     }
@@ -196,12 +140,5 @@ struct PatchOptionsCard: View {
             }
         }
         .padding(.trailing, showBiliBadge ? 2 : 0)
-    }
-
-    private var profileSummaryText: String {
-        if customProfileCount > 0 {
-            return "内置 \(builtInVersionLabel) · 已导入 \(customProfileCount) 份新版本配置"
-        }
-        return "内置 \(builtInVersionLabel) · 支持导入新版配置"
     }
 }

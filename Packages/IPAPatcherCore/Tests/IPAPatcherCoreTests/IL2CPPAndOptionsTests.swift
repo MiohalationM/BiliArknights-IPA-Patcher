@@ -586,6 +586,99 @@ final class IL2CPPAndOptionsTests: XCTestCase {
         XCTAssertTrue(badMismatches.contains { $0.fieldLabel.contains("getNetworkConfigFn") })
         XCTAssertTrue(badMismatches.contains { $0.fieldLabel.contains("overrideNetworkOptionsFn") })
     }
+
+    func testIL2CPPAutoResolverWith92ByteTypeDefAndSharedGenericSingleton() throws {
+        // Mirrors Arknights 2.8.01 (Build 84) IL2CPP v29.1 layout:
+        // - 92-byte Il2CppTypeDefinition with +4 shift on methodCount/fieldCount
+        // - Shared `Singleton<object>.get_instance` (typeEnum == 0x1c) in GenericMethodTable
+        let fixture = try SyntheticIL2CPPFixture.build(
+            useChainedFixups: false,
+            networkConfigStringFields: 12,
+            networkConfigDevOffsetOverride: nil,
+            networkConfigSizeOverride: nil,
+            emitAmbiguousDoubleIntersect: false,
+            emitDuplicateNetworkerSlotInDataConst: false,
+            typeDefStride: 92,
+            useSharedObjectSingleton: true
+        )
+        let host = HostIPAProfile(
+            sourceFileName: "Arknights-2.8.01-test.ipa",
+            sourceFileSize: 123_456,
+            appRoot: "Payload/Arknights.app/",
+            displayName: "明日方舟",
+            bundleID: "com.hypergryph.arknights",
+            version: "2.8.01",
+            build: "84",
+            executableName: "Arknights",
+            minimumOSVersion: "13.0",
+            entryCount: 10,
+            binaries: []
+        )
+        let resolver = IL2CPPAutoResolver()
+        let report = try resolver.resolve(
+            globalMetadataData: fixture.globalMetadata,
+            unityFrameworkData: fixture.unityFramework,
+            hostProfile: host
+        )
+        XCTAssertTrue(report.isConfirmedCompatible, "Expected 92B v29.1 layout to resolve cleanly, got: \(report.unverifiedReasons)")
+        let profile = try XCTUnwrap(report.profile)
+        XCTAssertEqual(profile.il2cppOffsets, fixture.expectedOffsets)
+        XCTAssertEqual(profile.il2cppOffsets.networkerExpectedClass, fixture.expectedOffsets.networkerExpectedClass)
+    }
+
+    func testIL2CPPAutoResolverHandlesShiftedHostAndSDKMetaFieldOffsets() throws {
+        let fixture = try SyntheticIL2CPPFixture.build(
+            useChainedFixups: true,
+            networkConfigStringFields: 12,
+            networkConfigDevOffsetOverride: nil,
+            networkConfigSizeOverride: nil,
+            emitAmbiguousDoubleIntersect: false,
+            emitDuplicateNetworkerSlotInDataConst: false,
+            sdkInterfaceSizeOverride: 0xe0,
+            typeDefStride: 92,
+            useSharedObjectSingleton: true,
+            shiftHostAndSDKMetaFields: true
+        )
+        let host = HostIPAProfile(
+            sourceFileName: "Arknights-2.9.01-shifted.ipa",
+            sourceFileSize: 123_456,
+            appRoot: "Payload/Arknights.app/",
+            displayName: "明日方舟",
+            bundleID: "com.hypergryph.arknights",
+            version: "2.9.01",
+            build: "90",
+            executableName: "Arknights",
+            minimumOSVersion: "13.0",
+            entryCount: 10,
+            binaries: []
+        )
+        let resolver = IL2CPPAutoResolver()
+        let report = try resolver.resolve(
+            globalMetadataData: fixture.globalMetadata,
+            unityFrameworkData: fixture.unityFramework,
+            hostProfile: host
+        )
+        XCTAssertTrue(report.isConfirmedCompatible, "Expected shifted field offsets to resolve cleanly, got: \(report.unverifiedReasons)")
+        let profile = try XCTUnwrap(report.profile)
+        let fo = try XCTUnwrap(profile.fieldOffsets)
+        XCTAssertEqual(fo.sdkInterfaceInstance, 0x08)
+        XCTAssertEqual(fo.sdkInterfaceIsNativePlugin, 0xc8)
+        XCTAssertEqual(fo.sdkInterfaceSDKMeta, 0xd0)
+        XCTAssertEqual(fo.sdkExternalToolsInstance, 0x20)
+        XCTAssertEqual(fo.sdkExternalToolsPlugin, 0x28)
+        XCTAssertEqual(fo.networkerOverrideConfigs, 0x60)
+        // SDKMeta with extra `pad` field @ 0x10 and `appCode`/`extension` swapped:
+        XCTAssertEqual(fo.sdkMetaAppID, 0x18)
+        XCTAssertEqual(fo.sdkMetaAppKey, 0x20)
+        XCTAssertEqual(fo.sdkMetaChannel, 0x28)
+        XCTAssertEqual(fo.sdkMetaWorldId, 0x30)
+        XCTAssertEqual(fo.sdkMetaExtension, 0x40)
+        XCTAssertEqual(fo.sdkMetaAppCode, 0x38)
+
+        let plistData = try profile.encodeToRuntimeProfilePlistData()
+        let decoded = try RuntimeOffsetProfile.decode(from: plistData)
+        XCTAssertEqual(decoded.fieldOffsets, fo)
+    }
 }
 
 // MARK: - Synthetic IL2CPP v29 + ARM64 Mach-O Fixture Builder (with Parameters, FieldOffsets & TypeDefinitionSizes)
@@ -604,7 +697,10 @@ private struct SyntheticIL2CPPFixture {
         emitAmbiguousDoubleIntersect: Bool,
         emitDuplicateNetworkerSlotInDataConst: Bool,
         prependEarlyRetBeforeSDKInterfaceSlot: Bool = false,
-        sdkInterfaceSizeOverride: UInt32? = nil
+        sdkInterfaceSizeOverride: UInt32? = nil,
+        typeDefStride: Int = 88,
+        useSharedObjectSingleton: Bool = false,
+        shiftHostAndSDKMetaFields: Bool = false
     ) throws -> SyntheticIL2CPPFixture {
         var strBytes = Data([0])
         var strMap: [String: UInt32] = ["": 0]
@@ -653,7 +749,9 @@ private struct SyntheticIL2CPPFixture {
         let netCfgFieldCount = UInt16(fields.count) - UInt16(netCfgFieldStart)
 
         let sdkMetaFieldStart = Int32(fields.count)
-        let metaNames = ["appID", "appKey", "channel", "worldId", "extension", "appCode"]
+        let metaNames: [String] = shiftHostAndSDKMetaFields
+            ? ["pad", "appID", "appKey", "channel", "worldId", "appCode", "extension"]
+            : ["appID", "appKey", "channel", "worldId", "extension", "appCode"]
         for (i, n) in metaNames.enumerated() {
             fields.append((addStr(n), 0, UInt32(0x0400_0101 + i)))
         }
@@ -663,6 +761,26 @@ private struct SyntheticIL2CPPFixture {
         fields.append((addStr("enabled"), 10, 0x0400_0201)) // BOOLEAN
         fields.append((addStr("config"), 2, 0x0400_0202))   // VALUETYPE NetworkConfig
         let netOverrideFieldCount: UInt16 = 2
+
+        let networkerFieldStart = Int32(fields.count)
+        var networkerFieldCount: UInt16 = 0
+        var sdkInterfaceFieldCount: UInt16 = 0
+        var sdkExternalFieldCount: UInt16 = 0
+        if shiftHostAndSDKMetaFields {
+            fields.append((addStr("m_overrideNetworkConfigs"), 0, 0x0400_0301))
+            networkerFieldCount = 1
+
+            fields.append((addStr("m_instance"), 15, 0x0400_0302)) // static
+            fields.append((addStr("m_isNativePlugin"), 10, 0x0400_0303))
+            fields.append((addStr("m_sdkMeta"), 0, 0x0400_0304))
+            sdkInterfaceFieldCount = 3
+
+            fields.append((addStr("s_instance"), 15, 0x0400_0305)) // static
+            fields.append((addStr("s_plugin"), 15, 0x0400_0306))   // static
+            sdkExternalFieldCount = 2
+        }
+        let actualSDKInterfaceFieldStart = shiftHostAndSDKMetaFields ? networkerFieldStart + 1 : 0
+        let actualSDKExternalFieldStart = shiftHostAndSDKMetaFields ? networkerFieldStart + 4 : 0
 
         // Parameter definitions table
         var params: [(nameIdx: UInt32, token: UInt32, typeIdx: Int32)] = []
@@ -718,9 +836,9 @@ private struct SyntheticIL2CPPFixture {
             .init(ns: "System", name: "String", byvalTypeIdx: 0, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 0, methodCount: 1),
             .init(ns: "Torappu", name: "Singleton`1", byvalTypeIdx: 1, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 1, methodCount: 1),
             .init(ns: "Torappu.Network", name: "NetworkConfig", byvalTypeIdx: 2, parentIdx: -1, fieldStart: netCfgFieldStart, fieldCount: netCfgFieldCount, methodStart: 0, methodCount: 0),
-            .init(ns: "Torappu.Network", name: "Networker", byvalTypeIdx: 3, parentIdx: 9, fieldStart: 0, fieldCount: 0, methodStart: 2, methodCount: 2),
-            .init(ns: "U8.SDK", name: "U8SDKInterface", byvalTypeIdx: 4, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 4, methodCount: 4),
-            .init(ns: "U8.SDK", name: "SDKExternalTools", byvalTypeIdx: 5, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 8, methodCount: 1),
+            .init(ns: "Torappu.Network", name: "Networker", byvalTypeIdx: 3, parentIdx: 9, fieldStart: shiftHostAndSDKMetaFields ? networkerFieldStart : 0, fieldCount: networkerFieldCount, methodStart: 2, methodCount: 2),
+            .init(ns: "U8.SDK", name: "U8SDKInterface", byvalTypeIdx: 4, parentIdx: -1, fieldStart: actualSDKInterfaceFieldStart, fieldCount: sdkInterfaceFieldCount, methodStart: 4, methodCount: 4),
+            .init(ns: "U8.SDK", name: "SDKExternalTools", byvalTypeIdx: 5, parentIdx: -1, fieldStart: actualSDKExternalFieldStart, fieldCount: sdkExternalFieldCount, methodStart: 8, methodCount: 1),
             .init(ns: "U8.SDK", name: "SDKMeta", byvalTypeIdx: 6, parentIdx: -1, fieldStart: sdkMetaFieldStart, fieldCount: sdkMetaFieldCount, methodStart: 9, methodCount: 2),
             .init(ns: "Torappu", name: "GameFlowController", byvalTypeIdx: 7, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 11, methodCount: 1),
             .init(ns: "Torappu.Network", name: "NetworkOverride", byvalTypeIdx: 8, parentIdx: -1, fieldStart: netOverrideFieldStart, fieldCount: netOverrideFieldCount, methodStart: 0, methodCount: 0),
@@ -793,8 +911,9 @@ private struct SyntheticIL2CPPFixture {
         putI32(&meta, at: 0x64, Int32(fields.count * 12))
 
         let finalTypesOff = UInt32(meta.count)
+        let countShift = typeDefStride - 88
         for (i, td) in typeDefsIn.enumerated() {
-            var rec = Data(count: 88)
+            var rec = Data(count: typeDefStride)
             putU32(&rec, at: 0x00, typeNameIndices[i].0)
             putU32(&rec, at: 0x04, typeNameIndices[i].1)
             putI32(&rec, at: 0x08, td.byvalTypeIdx)
@@ -802,12 +921,13 @@ private struct SyntheticIL2CPPFixture {
             putI32(&rec, at: 0x10, td.parentIdx)
             putI32(&rec, at: 0x20, td.fieldStart)
             putI32(&rec, at: 0x24, td.methodStart)
-            putU16(&rec, at: 0x40, td.methodCount)
-            putU16(&rec, at: 0x44, td.fieldCount)
+            putU16(&rec, at: 0x40 + countShift, td.methodCount)
+            putU16(&rec, at: 0x44 + countShift, td.fieldCount)
+            putU32(&rec, at: typeDefStride - 4, 0x0200_0001 + UInt32(i))
             meta.append(rec)
         }
         putU32(&meta, at: 0xA0, finalTypesOff)
-        putI32(&meta, at: 0xA4, Int32(typeDefsIn.count * 88))
+        putI32(&meta, at: 0xA4, Int32(typeDefsIn.count * typeDefStride))
 
         let finalImagesOff = UInt32(meta.count)
         var img0 = Data(count: 40)
@@ -947,27 +1067,29 @@ private struct SyntheticIL2CPPFixture {
 
         let typesStructBase: UInt64 = 0x8400
         let genericClassRVA: UInt64 = 0x8600
-        let typeConfigs: [(data: UInt64, typeEnum: UInt8, isPtr: Bool)] = [
-            (0, 0x0e, false),              // 0: STRING
-            (1, 0x12, false),              // 1: CLASS Singleton`1
-            (2, 0x11, false),              // 2: VALUETYPE NetworkConfig
-            (3, 0x12, false),              // 3: CLASS Networker
-            (4, 0x12, false),              // 4: CLASS U8SDKInterface
-            (5, 0x12, false),              // 5: CLASS SDKExternalTools
-            (6, 0x12, false),              // 6: CLASS SDKMeta
-            (7, 0x12, false),              // 7: CLASS GameFlowController
-            (8, 0x11, false),              // 8: VALUETYPE NetworkOverride
-            (genericClassRVA, 0x15, true), // 9: GENERICINST Singleton<Networker>
-            (0, 0x02, false),              // 10: BOOLEAN
-            (0, 0x01, false),              // 11: VOID
-            (0, 0x0f, false),              // 12: PTR
-            (0, 0x08, false),              // 13: I4
+        let typeConfigs: [(data: UInt64, typeEnum: UInt8, attrs: UInt16, isPtr: Bool)] = [
+            (0, 0x0e, 0, false),              // 0: STRING
+            (1, 0x12, 0, false),              // 1: CLASS Singleton`1
+            (2, 0x11, 0, false),              // 2: VALUETYPE NetworkConfig
+            (3, 0x12, 0, false),              // 3: CLASS Networker
+            (4, 0x12, 0, false),              // 4: CLASS U8SDKInterface
+            (5, 0x12, 0, false),              // 5: CLASS SDKExternalTools
+            (6, 0x12, 0, false),              // 6: CLASS SDKMeta
+            (7, 0x12, 0, false),              // 7: CLASS GameFlowController
+            (8, 0x11, 0, false),              // 8: VALUETYPE NetworkOverride
+            (genericClassRVA, 0x15, 0, true), // 9: GENERICINST Singleton<Networker>
+            (0, 0x02, 0, false),              // 10: BOOLEAN
+            (0, 0x01, 0, false),              // 11: VOID
+            (0, 0x0f, 0, false),              // 12: PTR
+            (0, 0x08, 0, false),              // 13: I4
+            (0, 0x1c, 0, false),              // 14: OBJECT (for shared Singleton<object>)
+            (0, 0x0e, 0x0010, false),         // 15: STATIC STRING
         ]
         let typesPtrArrayRVA: UInt64 = 0x8500
         for (i, tc) in typeConfigs.enumerated() {
             let tRVA = typesStructBase + UInt64(i * 16)
             putU64(&macho, at: Int(tRVA), tc.isPtr ? encodePtr(tc.data) : tc.data)
-            putU32(&macho, at: Int(tRVA) + 8, UInt32(tc.typeEnum) << 16)
+            putU32(&macho, at: Int(tRVA) + 8, (UInt32(tc.typeEnum) << 16) | UInt32(tc.attrs))
             putU64(&macho, at: Int(typesPtrArrayRVA) + i * 8, encodePtr(tRVA))
         }
 
@@ -975,19 +1097,30 @@ private struct SyntheticIL2CPPFixture {
 
         let argvRVA: UInt64 = 0x8640
         putU64(&macho, at: Int(argvRVA), encodePtr(typesStructBase + 3 * 16))
+        let argvObjRVA: UInt64 = 0x8648
+        putU64(&macho, at: Int(argvObjRVA), encodePtr(typesStructBase + 14 * 16))
         let genInst0RVA: UInt64 = 0x8660
         putU64(&macho, at: Int(genInst0RVA) + 0, 1)
         putU64(&macho, at: Int(genInst0RVA) + 8, encodePtr(argvRVA))
+        let genInst1RVA: UInt64 = 0x8670
+        putU64(&macho, at: Int(genInst1RVA) + 0, 1)
+        putU64(&macho, at: Int(genInst1RVA) + 8, encodePtr(argvObjRVA))
         let genInstsPtrArrayRVA: UInt64 = 0x8680
-        putU64(&macho, at: Int(genInstsPtrArrayRVA), encodePtr(genInst0RVA))
+        putU64(&macho, at: Int(genInstsPtrArrayRVA) + 0, encodePtr(genInst0RVA))
+        putU64(&macho, at: Int(genInstsPtrArrayRVA) + 8, encodePtr(genInst1RVA))
 
         let methodSpecsRVA: UInt64 = 0x86A0
+        // spec 0: Singleton<Networker>.get_instance
         putI32(&macho, at: Int(methodSpecsRVA) + 0, 1)
         putI32(&macho, at: Int(methodSpecsRVA) + 4, 0)
         putI32(&macho, at: Int(methodSpecsRVA) + 8, -1)
+        // spec 1: Singleton<object>.get_instance (shared generic body)
+        putI32(&macho, at: Int(methodSpecsRVA) + 12, 1)
+        putI32(&macho, at: Int(methodSpecsRVA) + 16, 1)
+        putI32(&macho, at: Int(methodSpecsRVA) + 20, -1)
 
         let genMethodTableRVA: UInt64 = 0x86C0
-        putI32(&macho, at: Int(genMethodTableRVA) + 0, 0)
+        putI32(&macho, at: Int(genMethodTableRVA) + 0, useSharedObjectSingleton ? 1 : 0)
         putI32(&macho, at: Int(genMethodTableRVA) + 4, 0)
         putI32(&macho, at: Int(genMethodTableRVA) + 8, 0)
         putI32(&macho, at: Int(genMethodTableRVA) + 12, -1)
@@ -1001,7 +1134,7 @@ private struct SyntheticIL2CPPFixture {
         putI32(&macho, at: Int(netCfgOffsetsRVA) + networkConfigStringFields * 4, networkConfigDevOffsetOverride ?? Int32(16 + 96))
 
         let sdkMetaOffsetsRVA: UInt64 = 0x8A80
-        for i in 0..<6 {
+        for i in 0..<metaNames.count {
             putI32(&macho, at: Int(sdkMetaOffsetsRVA) + i * 4, Int32(0x10 + i * 8))
         }
 
@@ -1013,6 +1146,21 @@ private struct SyntheticIL2CPPFixture {
         putU64(&macho, at: Int(fieldOffsetsPtrArrayRVA) + 6 * 8, encodePtr(sdkMetaOffsetsRVA))
         putU64(&macho, at: Int(fieldOffsetsPtrArrayRVA) + 8 * 8, encodePtr(netOverrideOffsetsRVA))
 
+        if shiftHostAndSDKMetaFields {
+            let networkerOffsetsRVA: UInt64 = 0x8AD0
+            putI32(&macho, at: Int(networkerOffsetsRVA), 0x60)
+            let sdkInterfaceOffsetsRVA: UInt64 = 0x8AE0
+            putI32(&macho, at: Int(sdkInterfaceOffsetsRVA) + 0, 0x08) // m_instance (static)
+            putI32(&macho, at: Int(sdkInterfaceOffsetsRVA) + 4, 0xc8) // m_isNativePlugin
+            putI32(&macho, at: Int(sdkInterfaceOffsetsRVA) + 8, 0xd0) // m_sdkMeta
+            let sdkExternalOffsetsRVA: UInt64 = 0x8AF0
+            putI32(&macho, at: Int(sdkExternalOffsetsRVA) + 0, 0x20) // s_instance (static)
+            putI32(&macho, at: Int(sdkExternalOffsetsRVA) + 4, 0x28) // s_plugin (static)
+            putU64(&macho, at: Int(fieldOffsetsPtrArrayRVA) + 3 * 8, encodePtr(networkerOffsetsRVA))
+            putU64(&macho, at: Int(fieldOffsetsPtrArrayRVA) + 4 * 8, encodePtr(sdkInterfaceOffsetsRVA))
+            putU64(&macho, at: Int(fieldOffsetsPtrArrayRVA) + 5 * 8, encodePtr(sdkExternalOffsetsRVA))
+        }
+
         // Compiled `typeDefinitionsSizes` per TypeDef (0x8B00 ptr array -> 0x8C00.. Il2CppTypeDefinitionSizes[16B]).
         let typeSizesPtrArrayRVA: UInt64 = 0x8B00
         let netCfgSizeStructRVA: UInt64 = 0x8C00
@@ -1020,7 +1168,7 @@ private struct SyntheticIL2CPPFixture {
         let netOverrideSizeStructRVA: UInt64 = 0x8C20
         putU32(&macho, at: Int(netOverrideSizeStructRVA), UInt32(16 + 112))
         let sdkMetaSizeStructRVA: UInt64 = 0x8C40
-        putU32(&macho, at: Int(sdkMetaSizeStructRVA), UInt32(0x10 + 48))
+        putU32(&macho, at: Int(sdkMetaSizeStructRVA), UInt32(0x10 + metaNames.count * 8))
         let sdkInterfaceSizeStructRVA: UInt64 = 0x8C60
         putU32(&macho, at: Int(sdkInterfaceSizeStructRVA), sdkInterfaceSizeOverride ?? UInt32(0x100))
         let networkerSizeStructRVA: UInt64 = 0x8C80
@@ -1034,13 +1182,13 @@ private struct SyntheticIL2CPPFixture {
 
         // Il2CppMetadataRegistration at 0x8800
         let metaRegRVA: UInt64 = 0x8800
-        putU64(&macho, at: Int(metaRegRVA) + 2 * 8, 1)
+        putU64(&macho, at: Int(metaRegRVA) + 2 * 8, useSharedObjectSingleton ? 2 : 1)
         putU64(&macho, at: Int(metaRegRVA) + 3 * 8, encodePtr(genInstsPtrArrayRVA))
         putU64(&macho, at: Int(metaRegRVA) + 4 * 8, 1)
         putU64(&macho, at: Int(metaRegRVA) + 5 * 8, encodePtr(genMethodTableRVA))
         putU64(&macho, at: Int(metaRegRVA) + 6 * 8, UInt64(typeConfigs.count))
         putU64(&macho, at: Int(metaRegRVA) + 7 * 8, encodePtr(typesPtrArrayRVA))
-        putU64(&macho, at: Int(metaRegRVA) + 8 * 8, 1)
+        putU64(&macho, at: Int(metaRegRVA) + 8 * 8, useSharedObjectSingleton ? 2 : 1)
         putU64(&macho, at: Int(metaRegRVA) + 9 * 8, encodePtr(methodSpecsRVA))
         putU64(&macho, at: Int(metaRegRVA) + 10 * 8, UInt64(typeDefsIn.count))
         putU64(&macho, at: Int(metaRegRVA) + 11 * 8, encodePtr(fieldOffsetsPtrArrayRVA))

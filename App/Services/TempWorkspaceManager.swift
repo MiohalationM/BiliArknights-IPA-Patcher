@@ -69,17 +69,6 @@ enum TempWorkspaceManager {
         cleanupDocumentsInboxDirectory(excludingFile: excludingInboxFile)
     }
 
-    /// Writes a temporary pretty-printed `.json` file for exporting an auto-resolved `RuntimeOffsetProfile`.
-    static func writeTemporaryProfileExportJSON(for profile: RuntimeOffsetProfile) throws -> URL {
-        let dir = try createSessionDirectory()
-        let safeVer = PatchApplicator.sanitizeFilenameToken(profile.version, fallback: "unknown")
-        let safeBuild = PatchApplicator.sanitizeFilenameToken(profile.build, fallback: "0")
-        let fileURL = dir.appendingPathComponent("Arknights-\(safeVer)-b\(safeBuild)-profile.json", isDirectory: false)
-        let data = try profile.encodeToPrettyJSONData()
-        try data.write(to: fileURL, options: [.atomic])
-        return fileURL
-    }
-
     static func cleanupImportedInboxCopyIfNeeded(_ url: URL) {
         let standardized = url.standardizedFileURL.path
         let tmpRoot = FileManager.default.temporaryDirectory.standardizedFileURL.path

@@ -18,7 +18,7 @@ BUILD_OUT = ROOT / "build"
 KIT_OUT = TOOL_ROOT / "Packages/IPAPatcherCore/Sources/IPAPatcherCore/Resources/Kits/carrier-2.7.91"
 
 EXPECTED_UPSTREAM_BRIDGE_SHA256 = "5fe8d0c934f533835f21b691415b318fda2e4e1ad5857310f0d885f9e37b16ce"
-REVISION = "7.5-2.7.91-bridge-carrier-r5"
+REVISION = "7.5-2.7.91-bridge-carrier-r7"
 DETERMINISTIC_ZIP_DATETIME = (2026, 1, 1, 0, 0, 0)
 
 
@@ -121,6 +121,20 @@ def make_runtime_profile_plist() -> bytes:
             "clearAuthStatusFn": 0x6C5C478,
             "clearLoginStatusFn": 0x6C5C53C,
             "getCurrentSceneFn": 0x18178D4,
+        },
+        "fieldOffsets": {
+            "sdkInterfaceInstance": 0x0,
+            "sdkInterfaceIsNativePlugin": 0xB8,
+            "sdkInterfaceSDKMeta": 0xC0,
+            "sdkExternalToolsInstance": 0x10,
+            "sdkExternalToolsPlugin": 0x18,
+            "networkerOverrideConfigs": 0x48,
+            "sdkMetaAppID": 0x10,
+            "sdkMetaAppKey": 0x18,
+            "sdkMetaChannel": 0x20,
+            "sdkMetaWorldId": 0x28,
+            "sdkMetaExtension": 0x30,
+            "sdkMetaAppCode": 0x38,
         },
     }
     return plistlib.dumps(profile, fmt=plistlib.FMT_BINARY)

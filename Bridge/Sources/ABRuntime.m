@@ -15,15 +15,8 @@ typedef struct {
     unichar characters[];
 } ABManagedStringLayout;
 
-typedef struct {
-    uintptr_t klass;
-    uintptr_t monitor;
-    uintptr_t fields[6];
-} ABSDKMetaLayout;
-
 _Static_assert(offsetof(ABManagedStringLayout, length) == 0x10, "IL2CPP string length");
 _Static_assert(offsetof(ABManagedStringLayout, characters) == 0x14, "IL2CPP UTF-16 data");
-_Static_assert(offsetof(ABSDKMetaLayout, fields) == 0x10, "SDKMeta string fields");
 
 typedef uintptr_t (*ABNewStringFn)(const void *utf8, size_t length, const ABManagedMethodInfo *method);
 typedef uintptr_t (*ABGetMetaFn)(ABManagedObject *sdk, const ABManagedMethodInfo *method);
@@ -80,6 +73,34 @@ static BOOL ReadRequiredU64(NSDictionary *dict, NSString *key, uint64_t *outVal)
     return YES;
 }
 
+static BOOL ReadOptionalFieldOffset(NSDictionary *dict, NSString *key, uint32_t minVal, uint32_t maxVal, BOOL align8, uint32_t *outVal) {
+    id val = dict[key];
+    if (!val) return YES;
+    uint64_t parsed = 0;
+    if ([val isKindOfClass:NSNumber.class]) {
+        if ([(NSNumber *)val longLongValue] < 0) return NO;
+        parsed = [(NSNumber *)val unsignedLongLongValue];
+    } else if ([val isKindOfClass:NSString.class]) {
+        NSString *trimmed = [(NSString *)val stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+        if (!trimmed.length) return NO;
+        unsigned long long tmp = 0;
+        NSScanner *scanner = [NSScanner scannerWithString:trimmed];
+        scanner.charactersToBeSkipped = nil;
+        if ([trimmed hasPrefix:@"0x"] || [trimmed hasPrefix:@"0X"]) {
+            if (![scanner scanHexLongLong:&tmp] || !scanner.isAtEnd) return NO;
+        } else if (![scanner scanUnsignedLongLong:&tmp] || !scanner.isAtEnd) {
+            return NO;
+        }
+        parsed = (uint64_t)tmp;
+    } else {
+        return NO;
+    }
+    if (parsed < (uint64_t)minVal || parsed > (uint64_t)maxVal) return NO;
+    if (align8 && (parsed & 7ULL) != 0) return NO;
+    *outVal = (uint32_t)parsed;
+    return YES;
+}
+
 static void EnsureProfileLoaded(void) {
     if (runtimeProfile.loaded) return;
 
@@ -111,6 +132,15 @@ static void EnsureProfileLoaded(void) {
     runtimeProfile.clearAuthStatusFn = 0x6c5c478ULL;
     runtimeProfile.clearLoginStatusFn = 0x6c5c53cULL;
     runtimeProfile.getCurrentSceneFn = 0x18178d4ULL;
+
+    runtimeProfile.sdkInterfaceInstanceFieldOffset = 0x00U;
+    runtimeProfile.sdkInterfaceIsNativePluginFieldOffset = 0xb8U;
+    runtimeProfile.sdkInterfaceSDKMetaFieldOffset = 0xc0U;
+    runtimeProfile.sdkExternalToolsInstanceFieldOffset = 0x10U;
+    runtimeProfile.sdkExternalToolsPluginFieldOffset = 0x18U;
+    runtimeProfile.networkerOverrideConfigsFieldOffset = 0x48U;
+    const uint32_t defaultSDKMetaOffsets[6] = {0x10U, 0x18U, 0x20U, 0x28U, 0x30U, 0x38U};
+    memcpy(runtimeProfile.sdkMetaFieldOffsets, defaultSDKMetaOffsets, sizeof(defaultSDKMetaOffsets));
 
     NSString *plistPath = [NSBundle.mainBundle pathForResource:@"ABRuntimeProfile" ofType:@"plist"];
     if (plistPath) {
@@ -156,6 +186,35 @@ static void EnsureProfileLoaded(void) {
             ok &= ReadRequiredU64(offsets, @"clearAuthStatusFn", &runtimeProfile.clearAuthStatusFn);
             ok &= ReadRequiredU64(offsets, @"clearLoginStatusFn", &runtimeProfile.clearLoginStatusFn);
             ok &= ReadRequiredU64(offsets, @"getCurrentSceneFn", &runtimeProfile.getCurrentSceneFn);
+
+            id rawFieldOffsets = plist[@"fieldOffsets"];
+            if (rawFieldOffsets != nil) {
+                NSDictionary *fieldOffsets = [rawFieldOffsets isKindOfClass:NSDictionary.class]
+                    ? (NSDictionary *)rawFieldOffsets : nil;
+                ok &= (fieldOffsets != nil);
+                if (fieldOffsets) {
+                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkInterfaceInstance", 0U, 0x1000U, YES,
+                                                  &runtimeProfile.sdkInterfaceInstanceFieldOffset);
+                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkInterfaceIsNativePlugin", 0x10U, 0x1000U, NO,
+                                                  &runtimeProfile.sdkInterfaceIsNativePluginFieldOffset);
+                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkInterfaceSDKMeta", 0x10U, 0x1000U, YES,
+                                                  &runtimeProfile.sdkInterfaceSDKMetaFieldOffset);
+                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkExternalToolsInstance", 0U, 0x1000U, YES,
+                                                  &runtimeProfile.sdkExternalToolsInstanceFieldOffset);
+                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkExternalToolsPlugin", 0U, 0x1000U, YES,
+                                                  &runtimeProfile.sdkExternalToolsPluginFieldOffset);
+                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"networkerOverrideConfigs", 0x10U, 0x1000U, YES,
+                                                  &runtimeProfile.networkerOverrideConfigsFieldOffset);
+                    NSArray<NSString *> *metaKeys = @[
+                        @"sdkMetaAppID", @"sdkMetaAppKey", @"sdkMetaChannel",
+                        @"sdkMetaWorldId", @"sdkMetaExtension", @"sdkMetaAppCode"
+                    ];
+                    for (NSUInteger i = 0; i < 6; i++) {
+                        ok &= ReadOptionalFieldOffset(fieldOffsets, metaKeys[i], 0x10U, 0x1000U, YES,
+                                                      &runtimeProfile.sdkMetaFieldOffsets[i]);
+                    }
+                }
+            }
         }
         runtimeProfile.valid = ok;
     }
@@ -214,7 +273,7 @@ static NSString *ManagedString(uintptr_t p) {
 static uintptr_t ExistingSDK(void) {
     const ABRuntimeOffsetProfile *p = ABActiveRuntimeProfile();
     uintptr_t k = Pointer(ABBase + (uintptr_t)p->sdkInterfaceClassSlot);
-    return Initialized(k) ? Pointer(Pointer(k + 0xb8)) : 0;
+    return Initialized(k) ? Pointer(Pointer(k + 0xb8) + (uintptr_t)p->sdkInterfaceInstanceFieldOffset) : 0;
 }
 
 static uintptr_t ExistingNetworker(void) {
@@ -227,7 +286,7 @@ static uintptr_t ExistingNetworker(void) {
     k = Pointer(Pointer(k + 0xc0));
     if (!Initialized(k)) return 0;
     uintptr_t obj = Pointer(Pointer(k + 0xb8));
-    if (!Pointer(obj) || !Pointer(obj + 0x10) || !Pointer(obj + 0x48)) return 0;
+    if (!Pointer(obj) || !Pointer(obj + 0x10) || !Pointer(obj + (uintptr_t)p->networkerOverrideConfigsFieldOffset)) return 0;
     return obj;
 }
 
@@ -244,9 +303,22 @@ BOOL ABManagedChannelReady(void) {
     const ABRuntimeOffsetProfile *p = ABActiveRuntimeProfile();
     uintptr_t sdk = ExistingSDK();
     uintptr_t k = Pointer(ABBase + (uintptr_t)p->sdkExternalToolsClassSlot);
-    if (!sdk || !Pointer(sdk + 0xc0) || !Initialized(k)) return NO;
-    uintptr_t x = Pointer(Pointer(k + 0xb8) + 0x10);
-    return x && Pointer(x);
+    if (!sdk || !Initialized(k)) return NO;
+    uintptr_t staticFields = Pointer(k + 0xb8);
+    uintptr_t extInst = Pointer(staticFields + (uintptr_t)p->sdkExternalToolsInstanceFieldOffset);
+    if (!extInst || !Pointer(extInst)) return NO;
+
+    // 2.7.91 caches U8SDKInterface.m_sdkMeta (+0xc0) prior to login; 2.8.01+ populates it lazily
+    // inside _InternalSDKMeta() -> PublicLoadSDKMeta(). Only report ready for lazy load once
+    // SDKExternalTools.s_plugin (+0x18) is registered (or m_isNativePlugin at +0xb8 is explicitly false),
+    // ensuring _InternalSDKMeta() cannot throw during cold boot.
+    uintptr_t cachedMeta = Pointer(sdk + (uintptr_t)p->sdkInterfaceSDKMetaFieldOffset);
+    if (cachedMeta && Pointer(cachedMeta)) return YES;
+    uintptr_t extPlugin = Pointer(staticFields + (uintptr_t)p->sdkExternalToolsPluginFieldOffset);
+    if (extPlugin && Pointer(extPlugin)) return YES;
+    uint8_t nativeFlag[2] = {0, 0};
+    return Read(sdk + (uintptr_t)p->sdkInterfaceIsNativePluginFieldOffset, nativeFlag, sizeof(nativeFlag))
+        && nativeFlag[0] == 1 && nativeFlag[1] == 0;
 }
 
 static ABNetworkConfig GetConfig(uintptr_t object) {
@@ -326,7 +398,7 @@ BOOL ABApplyChannel(BOOL bili, BOOL clearAuth, NSError **error) {
     if (!ABManagedChannelReady()) return Fail(error, @"游戏登录组件尚未就绪，请等到登录页后重试");
     const ABRuntimeOffsetProfile *p = ABActiveRuntimeProfile();
     uintptr_t sdk = ExistingSDK();
-    if (!sdk || !Pointer(sdk + 0xc0)) return Fail(error, @"请等待登录组件初始化完成");
+    if (!sdk) return Fail(error, @"请等待登录组件初始化完成");
     uintptr_t meta = ((ABGetMetaFn)(ABBase + (uintptr_t)p->internalSDKMetaFn))((ABManagedObject *)sdk, NULL);
     uintptr_t expectedClass = Pointer(ABBase + (uintptr_t)p->sdkMetaClassSlot);
     if (!expectedClass || !meta || Pointer(meta) != expectedClass) return Fail(error, @"渠道参数布局不匹配");
@@ -334,7 +406,7 @@ BOOL ABApplyChannel(BOOL bili, BOOL clearAuth, NSError **error) {
     NSArray *keys = @[@"appID", @"appKey", @"channel", @"worldId", @"extension", @"appCode"];
     NSMutableDictionary *previous = [NSMutableDictionary dictionary];
     for (NSUInteger i = 0; i < keys.count; i++) {
-        NSString *s = ManagedString(Pointer(meta + offsetof(ABSDKMetaLayout, fields) + i * sizeof(uintptr_t)));
+        NSString *s = ManagedString(Pointer(meta + (uintptr_t)p->sdkMetaFieldOffsets[i]));
         if (!s) return Fail(error, @"渠道参数未完整加载");
         previous[keys[i]] = s;
     }
@@ -363,12 +435,27 @@ BOOL ABApplyChannel(BOOL bili, BOOL clearAuth, NSError **error) {
     NSMutableDictionary *updated = [old mutableCopy];
     for (NSString *k in @[@"Channel", @"World", @"AppKey"]) updated[k] = selected[k];
     if (![updated isEqualToDictionary:old]) [native setSdkParams:updated];
+    if ([native respondsToSelector:@selector(onechannelGlobal)] &&
+        [native respondsToSelector:@selector(setOnechannelGlobal:)]) {
+        NSDictionary *oldOC = [native onechannelGlobal];
+        if ([oldOC isKindOfClass:NSDictionary.class]) {
+            NSMutableDictionary *updatedOC = [oldOC mutableCopy];
+            updatedOC[@"appKey"] = selected[@"AppKey"];
+            updatedOC[@"channel"] = [oldOC[@"channel"] isKindOfClass:NSNumber.class]
+                ? selected[@"Channel"] : [selected[@"Channel"] stringValue];
+            updatedOC[@"worldId"] = [oldOC[@"worldId"] isKindOfClass:NSNumber.class]
+                ? selected[@"World"] : [selected[@"World"] stringValue];
+            if (![updatedOC isEqualToDictionary:oldOC]) {
+                [native setOnechannelGlobal:updatedOC];
+            }
+        }
+    }
 
     if (![data isEqualToDictionary:previous]) {
         ((ABSetMetaFn)(ABBase + (uintptr_t)p->sdkMetaCtorFn))((ABManagedObject *)meta, managed, NULL);
     }
     for (NSUInteger i = 0; i < keys.count; i++) {
-        uintptr_t field = meta + offsetof(ABSDKMetaLayout, fields) + i * sizeof(uintptr_t);
+        uintptr_t field = meta + (uintptr_t)p->sdkMetaFieldOffsets[i];
         if (![ManagedString(Pointer(field)) isEqualToString:data[keys[i]]]) {
             return Fail(error, @"渠道参数回读失败，已停止登录");
         }

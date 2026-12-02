@@ -379,8 +379,8 @@ public struct IL2CPPAutoResolver: Sendable {
             try? resolveMethodRVA(method: $0.def, imageName: sdkExternalToolsType.imageName, codeGen: codeGenLookup, macho: macho)
         }
 
-        // 7. Verify `U8.SDK.SDKMeta` exact field names, types, AND compiled byte offsets (0x10..0x38),
-        // plus minimum instance sizes of `U8SDKInterface` (> 0xc0) and `Networker` (> 0x48) used by `ABRuntime.m`.
+        // 7. Dynamically resolve `U8.SDK.SDKMeta` field offsets & host member offsets used by `ABRuntime.m`,
+        // while verifying instance sizes cover those resolved byte offsets.
         let verifiedSDKMetaFields = try verifySDKMetaLayout(
             metadata: metadata,
             sdkMetaType: sdkMetaType,
@@ -393,14 +393,90 @@ public struct IL2CPPAutoResolver: Sendable {
         if !verifiedSDKMetaFields.exactByteOffsetsVerified {
             abiVerificationIssues.append(verifiedSDKMetaFields.diagnosticNote)
         }
-        if let sdkIfaceSize = readCompiledInstanceSize(typeDefIndex: sdkInterfaceType.index, metaReg: metaReg, macho: macho),
-           sdkIfaceSize < 0xc8 {
-            abiVerificationIssues.append("U8.SDK.U8SDKInterface 实例大小（\(sdkIfaceSize) 字节）小于桥接层所需最小偏移（0xc8）")
+
+        let sdkIfaceSize = readCompiledInstanceSize(typeDefIndex: sdkInterfaceType.index, metaReg: metaReg, macho: macho)
+        let networkerSize = readCompiledInstanceSize(typeDefIndex: networkerType.index, metaReg: metaReg, macho: macho)
+
+        func resolveHostField(
+            type: GlobalMetadataParser.TypeLookup,
+            name: String,
+            expectStatic: Bool,
+            align8: Bool,
+            instanceSize: UInt32?,
+            fallback: UInt32
+        ) -> UInt32 {
+            switch resolveOptionalNamedFieldOffset(
+                metadata: metadata,
+                type: type,
+                fieldName: name,
+                expectStatic: expectStatic,
+                align8: align8,
+                instanceSize: instanceSize,
+                metaReg: metaReg,
+                macho: macho
+            ) {
+            case .notPresent:
+                return fallback
+            case .resolved(let offset):
+                return offset
+            case .invalid(let reason):
+                abiVerificationIssues.append(reason)
+                return fallback
+            }
         }
-        if let networkerSize = readCompiledInstanceSize(typeDefIndex: networkerType.index, metaReg: metaReg, macho: macho),
-           networkerSize < 0x50 {
-            abiVerificationIssues.append("Torappu.Network.Networker 实例大小（\(networkerSize) 字节）小于桥接层所需最小偏移（0x50）")
+
+        let resolvedSDKInterfaceInstance = resolveHostField(
+            type: sdkInterfaceType, name: "m_instance", expectStatic: true, align8: true,
+            instanceSize: sdkIfaceSize, fallback: IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceInstance
+        )
+        let resolvedSDKInterfaceIsNative = resolveHostField(
+            type: sdkInterfaceType, name: "m_isNativePlugin", expectStatic: false, align8: false,
+            instanceSize: sdkIfaceSize, fallback: IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceIsNativePlugin
+        )
+        let resolvedSDKInterfaceSDKMeta = resolveHostField(
+            type: sdkInterfaceType, name: "m_sdkMeta", expectStatic: false, align8: true,
+            instanceSize: sdkIfaceSize, fallback: IL2CPPFieldOffsetSet.builtIn2791.sdkInterfaceSDKMeta
+        )
+        let resolvedSDKExternalInstance = resolveHostField(
+            type: sdkExternalToolsType, name: "s_instance", expectStatic: true, align8: true,
+            instanceSize: nil, fallback: IL2CPPFieldOffsetSet.builtIn2791.sdkExternalToolsInstance
+        )
+        let resolvedSDKExternalPlugin = resolveHostField(
+            type: sdkExternalToolsType, name: "s_plugin", expectStatic: true, align8: true,
+            instanceSize: nil, fallback: IL2CPPFieldOffsetSet.builtIn2791.sdkExternalToolsPlugin
+        )
+        let resolvedNetworkerOverrideConfigs = resolveHostField(
+            type: networkerType, name: "m_overrideNetworkConfigs", expectStatic: false, align8: true,
+            instanceSize: networkerSize, fallback: IL2CPPFieldOffsetSet.builtIn2791.networkerOverrideConfigs
+        )
+
+        let minSDKIfaceSize = max(resolvedSDKInterfaceSDKMeta + 8, resolvedSDKInterfaceIsNative + 2)
+        if let sdkIfaceSize, sdkIfaceSize < minSDKIfaceSize {
+            abiVerificationIssues.append(
+                "U8.SDK.U8SDKInterface 实例大小（\(sdkIfaceSize) 字节）小于桥接层所需最小偏移（0x\(String(minSDKIfaceSize, radix: 16))）"
+            )
         }
+        let minNetworkerSize = resolvedNetworkerOverrideConfigs + 8
+        if let networkerSize, networkerSize < minNetworkerSize {
+            abiVerificationIssues.append(
+                "Torappu.Network.Networker 实例大小（\(networkerSize) 字节）小于桥接层所需最小偏移（0x\(String(minNetworkerSize, radix: 16))）"
+            )
+        }
+
+        let resolvedFieldOffsets = IL2CPPFieldOffsetSet(
+            sdkInterfaceInstance: resolvedSDKInterfaceInstance,
+            sdkInterfaceIsNativePlugin: resolvedSDKInterfaceIsNative,
+            sdkInterfaceSDKMeta: resolvedSDKInterfaceSDKMeta,
+            sdkExternalToolsInstance: resolvedSDKExternalInstance,
+            sdkExternalToolsPlugin: resolvedSDKExternalPlugin,
+            networkerOverrideConfigs: resolvedNetworkerOverrideConfigs,
+            sdkMetaAppID: verifiedSDKMetaFields.resolvedOffsets[0],
+            sdkMetaAppKey: verifiedSDKMetaFields.resolvedOffsets[1],
+            sdkMetaChannel: verifiedSDKMetaFields.resolvedOffsets[2],
+            sdkMetaWorldId: verifiedSDKMetaFields.resolvedOffsets[3],
+            sdkMetaExtension: verifiedSDKMetaFields.resolvedOffsets[4],
+            sdkMetaAppCode: verifiedSDKMetaFields.resolvedOffsets[5]
+        )
 
         // 8. Resolve `Singleton<Torappu.Network.Networker>.get_instance` MethodSpec & generic method pointer.
         try Task.checkCancellation()
@@ -515,7 +591,9 @@ public struct IL2CPPAutoResolver: Sendable {
             .init(key: "getCurrentSceneFn", label: "GameFlowController.get_currentScene", rva: getCurrentSceneRVA, strategy: "CodeGenModule + 唯一签名匹配"),
         ]
 
-        let abiSummary = "SDKMeta[0x10..0x38], NetworkConfig[104B, dev@96], Override[112B, cfg@8]"
+        let sdkMetaMin = verifiedSDKMetaFields.resolvedOffsets.min() ?? 0x10
+        let sdkMetaMax = verifiedSDKMetaFields.resolvedOffsets.max() ?? 0x38
+        let abiSummary = "SDKMeta[0x\(String(sdkMetaMin, radix: 16))..0x\(String(sdkMetaMax, radix: 16))], HostFields(12), NetworkConfig[104B, dev@96], Override[112B, cfg@8]"
 
         // If any slot was ambiguous/missing or any byte-level ABI invariant lacked full proof,
         // return `.candidatesUnverified` instead of authorizing an export!
@@ -567,6 +645,7 @@ public struct IL2CPPAutoResolver: Sendable {
             unityTextSize: textSize,
             unityTextSHA256: textSHA256,
             il2cppOffsets: offsets,
+            fieldOffsets: resolvedFieldOffsets,
             notes: "由本机单 IPA IL2CPP v\(metadata.version) 解析器生成并通过字节级结构体 ABI 与唯一性校验"
         )
         try profile.validate()
@@ -766,7 +845,8 @@ public struct IL2CPPAutoResolver: Sendable {
             let countBefore = macho.readUInt64LE(atFileOffset: refOff - 8)
             guard countBefore == UInt64(imageCount) else { continue }
 
-            for fieldsBefore in [14, 16, 13] {
+            for fieldsBefore in [14, 16, 15, 13, 17, 18, 12] {
+                guard refOff >= fieldsBefore * 8 else { continue }
                 let regOff = refOff - fieldsBefore * 8
                 guard checkedTableRange(offset: regOff, count: 4, stride: 8, limit: macho.data.count) else { continue }
                 guard let genCount = safeInt(macho.readUInt64LE(atFileOffset: regOff + 2 * 8), max: 2_000_000),
@@ -825,23 +905,27 @@ public struct IL2CPPAutoResolver: Sendable {
     ) throws -> MetadataRegistrationInfo {
         let targetCount = UInt64(typeDefCount)
         for sec in macho.dataSections {
-            guard sec.size >= 16 * 8 else { continue }
+            guard sec.size >= 14 * 8 else { continue }
             let start = sec.fileOffset
             let limitEnd = min(sec.fileEnd, macho.data.count)
-            guard limitEnd >= start + 14 * 8 else { continue }
+            guard limitEnd >= start + 12 * 8 else { continue }
             let end = limitEnd - 4 * 8
-            var pos = start + 10 * 8
+            var pos = start + 8 * 8
             while pos <= end {
                 if macho.readUInt64LE(atFileOffset: pos) == targetCount &&
                     macho.readUInt64LE(atFileOffset: pos + 16) == targetCount {
-                    let regOff = pos - 10 * 8
-                    if let parsed = validateMetadataRegistration(
-                        atFileOffset: regOff,
-                        macho: macho,
-                        typeDefCount: typeDefCount,
-                        metadataVersion: metadataVersion
-                    ) {
-                        return parsed
+                    for fieldsBefore in [10, 12, 8] {
+                        let regOff = pos - fieldsBefore * 8
+                        guard regOff >= start else { continue }
+                        if let parsed = validateMetadataRegistration(
+                            atFileOffset: regOff,
+                            typeDefPairOffset: pos,
+                            macho: macho,
+                            typeDefCount: typeDefCount,
+                            metadataVersion: metadataVersion
+                        ) {
+                            return parsed
+                        }
                     }
                 }
                 pos += 8
@@ -852,11 +936,13 @@ public struct IL2CPPAutoResolver: Sendable {
 
     private func validateMetadataRegistration(
         atFileOffset regOff: Int,
+        typeDefPairOffset pos: Int,
         macho: MachOImageReader,
         typeDefCount: Int,
         metadataVersion: Int
     ) -> MetadataRegistrationInfo? {
-        guard checkedTableRange(offset: regOff, count: 14, stride: 8, limit: macho.data.count) else { return nil }
+        guard checkedTableRange(offset: regOff, count: 10, stride: 8, limit: macho.data.count),
+              checkedTableRange(offset: pos, count: 4, stride: 8, limit: macho.data.count) else { return nil }
         guard let genericInstsCount = safeInt(macho.readUInt64LE(atFileOffset: regOff + 2 * 8), max: 5_000_000),
               let genericMethodTableCount = safeInt(macho.readUInt64LE(atFileOffset: regOff + 4 * 8), max: 5_000_000),
               let typesCount = safeInt(macho.readUInt64LE(atFileOffset: regOff + 6 * 8), max: 5_000_000),
@@ -866,13 +952,13 @@ public struct IL2CPPAutoResolver: Sendable {
         }
 
         // IL2CPP v27.0 `Il2CppGenericMethodFunctionsDefinitions` is 12 bytes (no adjustorThunkIndex),
-        // while v27.1 / v29 / v31 are 16 bytes.
-        let candidateStrides = (metadataVersion == 27) ? [16, 12] : [16]
+        // while v27.1 / v29 / v31 are 16 bytes (with 20B fallback for future versions).
+        let candidateStrides = (metadataVersion == 27) ? [16, 12, 20] : [16, 12, 20]
 
-        guard let fieldOffsetsVA = macho.readDecodedPointerVA(atFileOffset: regOff + 11 * 8),
+        guard let fieldOffsetsVA = macho.readDecodedPointerVA(atFileOffset: pos + 8),
               let fieldOffsetsOff = macho.vaToFileOffset(fieldOffsetsVA),
               checkedTableRange(offset: fieldOffsetsOff, count: typeDefCount, stride: 8, limit: macho.data.count),
-              let typeDefSizesVA = macho.readDecodedPointerVA(atFileOffset: regOff + 13 * 8),
+              let typeDefSizesVA = macho.readDecodedPointerVA(atFileOffset: pos + 24),
               let typeDefSizesOff = macho.vaToFileOffset(typeDefSizesVA),
               checkedTableRange(offset: typeDefSizesOff, count: typeDefCount, stride: 8, limit: macho.data.count),
               let typesVA = macho.readDecodedPointerVA(atFileOffset: regOff + 7 * 8),
@@ -999,8 +1085,63 @@ public struct IL2CPPAutoResolver: Sendable {
         return macho.readUInt32LE(atFileOffset: sizeOff)
     }
 
+    private enum NamedFieldOffsetResolution {
+        case notPresent
+        case resolved(UInt32)
+        case invalid(String)
+    }
+
+    private func resolveOptionalNamedFieldOffset(
+        metadata: GlobalMetadataParser,
+        type: GlobalMetadataParser.TypeLookup,
+        fieldName: String,
+        expectStatic: Bool,
+        align8: Bool,
+        instanceSize: UInt32?,
+        metaReg: MetadataRegistrationInfo,
+        macho: MachOImageReader
+    ) -> NamedFieldOffsetResolution {
+        let fields = metadata.fields(for: type.def)
+        let matchingIndices = fields.enumerated().compactMap { idx, field in
+            field.name == fieldName ? idx : nil
+        }
+        guard !matchingIndices.isEmpty else {
+            return .notPresent
+        }
+        guard matchingIndices.count == 1 else {
+            return .invalid("\(type.fullName).\(fieldName) 匹配到多个同名字段")
+        }
+        let idx = matchingIndices[0]
+        guard let ilType = try? readIl2CppType(atTypeIndex: fields[idx].typeIndex, metaReg: metaReg, macho: macho) else {
+            return .invalid("无法读取 \(type.fullName).\(fieldName) 的字段类型")
+        }
+        guard ilType.isStaticField == expectStatic else {
+            return .invalid("\(type.fullName).\(fieldName) 的静态属性变化，与桥接层不兼容")
+        }
+        guard let compiled = readCompiledFieldOffsets(typeDefIndex: type.index, fieldCount: fields.count, metaReg: metaReg, macho: macho) else {
+            return .invalid("无法读取 \(type.fullName).\(fieldName) 的编译期偏移表")
+        }
+        let rawOffset = compiled[idx]
+        let minOffset: Int32 = expectStatic ? 0 : 0x10
+        guard rawOffset >= minOffset && rawOffset <= 0x1000,
+              let offset = UInt32(exactly: rawOffset) else {
+            return .invalid("\(type.fullName).\(fieldName) 编译期偏移超出范围（0x\(String(rawOffset, radix: 16))）")
+        }
+        if align8 && (offset & 7) != 0 {
+            return .invalid("\(type.fullName).\(fieldName) 编译期偏移未按 8 字节对齐（0x\(String(offset, radix: 16))）")
+        }
+        if !expectStatic, let instanceSize {
+            let minRequired = offset + (align8 ? 8 : 2)
+            if minRequired > instanceSize {
+                return .invalid("\(type.fullName).\(fieldName) 偏移（0x\(String(offset, radix: 16))）超出实例大小（\(instanceSize)）")
+            }
+        }
+        return .resolved(offset)
+    }
+
     private struct SDKMetaVerification {
         let fieldNames: [String]
+        let resolvedOffsets: [UInt32]
         let exactByteOffsetsVerified: Bool
         let diagnosticNote: String
     }
@@ -1019,55 +1160,78 @@ public struct IL2CPPAutoResolver: Sendable {
             metaReg: metaReg,
             macho: macho
         )
+        let sdkMetaSize = readCompiledInstanceSize(typeDefIndex: sdkMetaType.index, metaReg: metaReg, macho: macho)
 
-        var instanceFields: [(fieldIndexInType: Int, name: String, typeEnum: UInt8)] = []
+        var instanceFieldsByLowerName: [String: [(fieldIndexInType: Int, name: String)]] = [:]
+        var allInstanceFieldNames: [String] = []
         for (idx, field) in fields.enumerated() {
             let ilType = try readIl2CppType(atTypeIndex: field.typeIndex, metaReg: metaReg, macho: macho)
             if ilType.isStaticField { continue }
-            instanceFields.append((idx, field.name, ilType.typeEnum))
-        }
-
-        guard instanceFields.count == 6 else {
-            throw PatchError.autoResolutionFailed(
-                "U8.SDK.SDKMeta 实例字段数量已变化（期望 6，实际 \(instanceFields.count)），已安全中止自动适配"
-            )
-        }
-        for i in 0..<6 {
-            let actual = instanceFields[i]
-            guard actual.typeEnum == 0x0e else {
-                throw PatchError.autoResolutionFailed(
-                    "U8.SDK.SDKMeta 字段 \(actual.name) 类型不再是 System.String（type=0x\(String(actual.typeEnum, radix: 16))）"
-                )
-            }
-            guard actual.name.lowercased() == expectedNames[i] else {
-                throw PatchError.autoResolutionFailed(
-                    "U8.SDK.SDKMeta 第 \(i + 1) 个字段名不匹配（期望 \(expectedNames[i])，实际 \(actual.name)）"
-                )
+            allInstanceFieldNames.append(field.name)
+            let lower = field.name.lowercased()
+            if expectedNames.contains(lower) {
+                guard ilType.typeEnum == 0x0e else {
+                    throw PatchError.autoResolutionFailed(
+                        "U8.SDK.SDKMeta 字段 \(field.name) 类型不再是 System.String（type=0x\(String(ilType.typeEnum, radix: 16))）"
+                    )
+                }
+                instanceFieldsByLowerName[lower, default: []].append((idx, field.name))
             }
         }
 
+        var matchedFields: [(fieldIndexInType: Int, name: String)] = []
+        for expectedLower in expectedNames {
+            let matches = instanceFieldsByLowerName[expectedLower] ?? []
+            guard matches.count == 1 else {
+                if matches.isEmpty {
+                    throw PatchError.autoResolutionFailed(
+                        "U8.SDK.SDKMeta 缺少必需字段 \(expectedLower)（当前字段：\(allInstanceFieldNames.joined(separator: ", "))）"
+                    )
+                }
+                throw PatchError.autoResolutionFailed("U8.SDK.SDKMeta 字段 \(expectedLower) 存在重复定义")
+            }
+            matchedFields.append(matches[0])
+        }
+
+        let fallbackOffsets: [UInt32] = [0x10, 0x18, 0x20, 0x28, 0x30, 0x38]
         guard let compiledOffsets else {
             return SDKMetaVerification(
-                fieldNames: instanceFields.map(\.name),
+                fieldNames: matchedFields.map(\.name),
+                resolvedOffsets: fallbackOffsets,
                 exactByteOffsetsVerified: false,
                 diagnosticNote: "无法读取 U8.SDK.SDKMeta 的编译期 fieldOffsets，缺少精确字节偏移证据"
             )
         }
 
-        for i in 0..<6 {
-            let actualOffset = compiledOffsets[instanceFields[i].fieldIndexInType]
-            let expectedOffset = Int32(0x10 + i * 8)
-            if actualOffset != expectedOffset {
+        var resolvedOffsets: [UInt32] = []
+        for entry in matchedFields {
+            let rawOffset = compiledOffsets[entry.fieldIndexInType]
+            guard rawOffset >= 0x10 && rawOffset <= 0x1000,
+                  let actualOffset = UInt32(exactly: rawOffset),
+                  (actualOffset & 7) == 0 else {
                 throw PatchError.autoResolutionFailed(
-                    "U8.SDK.SDKMeta 字段 \(instanceFields[i].name) 编译期字节偏移不匹配（期望 0x\(String(expectedOffset, radix: 16))，实际 0x\(String(actualOffset, radix: 16))）"
+                    "U8.SDK.SDKMeta 字段 \(entry.name) 编译期字节偏移无效（实际 0x\(String(rawOffset, radix: 16))）"
                 )
             }
+            if let sdkMetaSize, actualOffset + 8 > sdkMetaSize {
+                throw PatchError.autoResolutionFailed(
+                    "U8.SDK.SDKMeta 字段 \(entry.name) 偏移（0x\(String(actualOffset, radix: 16))）超出实例大小（\(sdkMetaSize)）"
+                )
+            }
+            resolvedOffsets.append(actualOffset)
         }
 
+        guard Set(resolvedOffsets).count == 6 else {
+            throw PatchError.autoResolutionFailed("U8.SDK.SDKMeta 的 6 个字段存在重叠编译期偏移")
+        }
+
+        let minOff = resolvedOffsets.min() ?? 0x10
+        let maxOff = resolvedOffsets.max() ?? 0x38
         return SDKMetaVerification(
-            fieldNames: instanceFields.map(\.name),
+            fieldNames: matchedFields.map(\.name),
+            resolvedOffsets: resolvedOffsets,
             exactByteOffsetsVerified: true,
-            diagnosticNote: "SDKMeta 字节偏移 0x10..0x38 已核验"
+            diagnosticNote: "SDKMeta 字节偏移 0x\(String(minOff, radix: 16))..0x\(String(maxOff, radix: 16)) 已动态解析并核验"
         )
     }
 
@@ -1333,20 +1497,54 @@ public struct IL2CPPAutoResolver: Sendable {
         var strategy = "跳过次级方法指针校验（可选字段置 0）"
         if let codeReg {
             let stride = metaReg.genericMethodTableStride
+            var sharedObjectPtrRVAs = Set<UInt64>()
+            var sharedFnIdx = -1
+
             for i in 0..<metaReg.genericMethodTableCount {
                 let off = metaReg.genericMethodTableFileOffset + i * stride
                 let genMethodIdx = Int(macho.readInt32LE(atFileOffset: off))
+                let fnIdx = Int(macho.readInt32LE(atFileOffset: off + 4))
+                guard fnIdx >= 0 && fnIdx < codeReg.genericMethodPointersCount,
+                      let fnVA = macho.readDecodedPointerVA(atFileOffset: codeReg.genericMethodPointersFileOffset + fnIdx * 8),
+                      fnVA >= macho.textBaseVMAddr,
+                      macho.isExecutableVA(fnVA) else {
+                    continue
+                }
+
                 if genMethodIdx == specIdx {
-                    let fnIdx = Int(macho.readInt32LE(atFileOffset: off + 4))
-                    if fnIdx >= 0 && fnIdx < codeReg.genericMethodPointersCount,
-                       let fnVA = macho.readDecodedPointerVA(atFileOffset: codeReg.genericMethodPointersFileOffset + fnIdx * 8),
-                       fnVA >= macho.textBaseVMAddr,
-                       macho.isExecutableVA(fnVA) {
-                        methodPtrRVA = fnVA - macho.textBaseVMAddr
-                        strategy = "GenericMethodTable[\(fnIdx)]"
-                    }
+                    methodPtrRVA = fnVA - macho.textBaseVMAddr
+                    strategy = "GenericMethodTable[\(fnIdx)]"
                     break
                 }
+
+                // IL2CPP reference-type generic sharing compiles `Singleton<Networker>.get_instance` into the
+                // shared `Singleton<object>.get_instance` (`IL2CPP_TYPE_OBJECT == 0x1c`) body.
+                guard genMethodIdx >= 0 && genMethodIdx < metaReg.methodSpecsCount else { continue }
+                let msOff = metaReg.methodSpecsFileOffset + genMethodIdx * 12
+                let msMethodDefIdx = Int(macho.readInt32LE(atFileOffset: msOff))
+                guard msMethodDefIdx == getterMethod.index else { continue }
+                let msClassInstIdx = Int(macho.readInt32LE(atFileOffset: msOff + 4))
+                let msMethodInstIdx = Int(macho.readInt32LE(atFileOffset: msOff + 8))
+                guard msMethodInstIdx == -1, msClassInstIdx >= 0 && msClassInstIdx < metaReg.genericInstsCount else { continue }
+                guard let instVA = macho.readDecodedPointerVA(atFileOffset: metaReg.genericInstsFileOffset + msClassInstIdx * 8),
+                      let instOff = macho.vaToFileOffset(instVA),
+                      checkedTableRange(offset: instOff, count: 2, stride: 8, limit: macho.data.count),
+                      safeInt(macho.readUInt64LE(atFileOffset: instOff), max: 64) == 1,
+                      let argvVA = macho.readDecodedPointerVA(atFileOffset: instOff + 8),
+                      let argvOff = macho.vaToFileOffset(argvVA),
+                      checkedTableRange(offset: argvOff, count: 1, stride: 8, limit: macho.data.count),
+                      let arg0TypeVA = macho.readDecodedPointerVA(atFileOffset: argvOff),
+                      let arg0Type = try? readIl2CppType(atVA: arg0TypeVA, macho: macho),
+                      arg0Type.typeEnum == 0x1c else {
+                    continue
+                }
+                sharedObjectPtrRVAs.insert(fnVA - macho.textBaseVMAddr)
+                sharedFnIdx = fnIdx
+            }
+
+            if methodPtrRVA == 0 && sharedObjectPtrRVAs.count == 1, let onlyShared = sharedObjectPtrRVAs.first {
+                methodPtrRVA = onlyShared
+                strategy = "GenericMethodTable[\(sharedFnIdx)] (Singleton<object> 泛型共享体)"
             }
         }
 
@@ -1653,11 +1851,13 @@ private final class GlobalMetadataParser {
 
     private let data: Data
     let version: Int
+    let typeDefinitionStride: Int
     private let stringOffset: Int
     private let stringSize: Int
     private let methodsOffset: Int
     private let methodsCount: Int
     private let methodStride: Int
+    private let methodFieldShift: Int
     private let parametersOffset: Int
     private let parametersCount: Int
     private let fieldsOffset: Int
@@ -1678,11 +1878,10 @@ private final class GlobalMetadataParser {
             )
         }
         let ver = Int(Self.readInt32LE(data, at: 4))
-        guard ver == 27 || ver == 29 || ver == 31 else {
-            throw PatchError.autoResolutionFailed("暂不支持 IL2CPP 元数据版本 v\(ver)（当前自动解析支持 v27 / v29 / v31）")
+        guard (27...35).contains(ver) else {
+            throw PatchError.autoResolutionFailed("暂不支持 IL2CPP 元数据版本 v\(ver)（当前自动解析支持 v27–v35）")
         }
         self.version = ver
-        self.methodStride = (ver >= 31) ? 36 : 32
 
         func readSection(offsetAt: Int, sizeAt: Int, label: String, allowEmpty: Bool = false) throws -> (Int, Int) {
             let offU = UInt64(Self.readUInt32LE(data, at: offsetAt))
@@ -1705,14 +1904,59 @@ private final class GlobalMetadataParser {
         self.stringOffset = strOff
         self.stringSize = strSize
         self.methodsOffset = methOff
-        self.methodsCount = methSize / methodStride
         self.parametersOffset = paramOff
         self.parametersCount = paramSize / 12
         self.fieldsOffset = fldOff
         self.fieldsCount = fldSize / 12
 
-        let typeStride = 88
+        // 1. Parse `images` first so `sum(typeCount)` / `max(typeStart + typeCount)` directly reveals the exact
+        // `Il2CppTypeDefinition` count and stride across IL2CPP v27 / v29.0 (88B) / v29.1 (92B) / v31+!
+        let detectedImages = Self.parseImages(
+            data: data,
+            imgOff: imgOff,
+            imgSize: imgSize,
+            strOff: strOff,
+            strSize: strSize
+        )
+        let imageTypeSum = detectedImages.reduce(0) { $0 + max(0, $1.typeCount) }
+        let maxImageTypeEnd = detectedImages.reduce(0) { acc, img in
+            img.typeStart >= 0 ? max(acc, img.typeStart + max(0, img.typeCount)) : acc
+        }
+
+        // 2. Detect `Il2CppMethodDefinition` stride & field shift (v27/v29: 32B shift 0, v31+: 36B shift 4, future: 36B/40B).
+        let (detectedMethodStride, detectedMethodShift) = Self.detectMethodLayout(
+            data: data,
+            version: ver,
+            methOff: methOff,
+            methSize: methSize,
+            strSize: strSize,
+            parametersCount: paramSize / 12,
+            expectedTypeCountHint: maxImageTypeEnd > 0 ? maxImageTypeEnd : nil
+        )
+        self.methodStride = detectedMethodStride
+        self.methodFieldShift = detectedMethodShift
+        let methCount = methSize / detectedMethodStride
+        self.methodsCount = methCount
+
+        // 3. Detect `Il2CppTypeDefinition` stride and `(methodCount, fieldCount)` offset shift by cross-checking
+        // against `images`, `methods[methodStart].declaringType`, `fieldsCount`, and `0x02xxxxxx` TypeDef tokens.
+        let (typeStride, countShift) = try Self.detectTypeDefinitionLayout(
+            data: data,
+            tdOff: tdOff,
+            tdSize: tdSize,
+            strSize: strSize,
+            methOff: methOff,
+            methCount: methCount,
+            methodStride: detectedMethodStride,
+            fieldsCount: fldSize / 12,
+            maxImageTypeEnd: maxImageTypeEnd,
+            imageTypeSum: imageTypeSum
+        )
+        self.typeDefinitionStride = typeStride
+
         let typeCount = tdSize / typeStride
+        let methodCountOffset = 0x40 + countShift
+        let fieldCountOffset = 0x44 + countShift
         var parsedTypes: [TypeDef] = []
         parsedTypes.reserveCapacity(typeCount)
         for i in 0..<typeCount {
@@ -1725,35 +1969,244 @@ private final class GlobalMetadataParser {
                     parentIndex: Int(Self.readInt32LE(data, at: base + 0x10)),
                     fieldStart: Int(Self.readInt32LE(data, at: base + 0x20)),
                     methodStart: Int(Self.readInt32LE(data, at: base + 0x24)),
-                    methodCount: Int(Self.readUInt16LE(data, at: base + 0x40)),
-                    fieldCount: Int(Self.readUInt16LE(data, at: base + 0x44))
+                    methodCount: Int(Self.readUInt16LE(data, at: base + methodCountOffset)),
+                    fieldCount: Int(Self.readUInt16LE(data, at: base + fieldCountOffset))
                 )
             )
         }
         self.typeDefinitions = parsedTypes
 
-        let imageStride = 40
-        let imageCount = imgSize / imageStride
-        var parsedImages: [ImageDef] = []
-        parsedImages.reserveCapacity(imageCount)
+        var clampedImages: [ImageDef] = []
+        clampedImages.reserveCapacity(detectedImages.count)
         var typeImageMap = Array(repeating: "", count: typeCount)
-
-        for i in 0..<imageCount {
-            let base = imgOff + i * imageStride
-            let nameIdx = Self.readUInt32LE(data, at: base + 0x00)
-            let typeStart = Int(Self.readInt32LE(data, at: base + 0x08))
-            let imgTypeCountU = Self.readUInt32LE(data, at: base + 0x0C)
-            let imgName = Self.readString(data: data, tableOffset: strOff, tableSize: strSize, index: nameIdx)
-            let imgTypeCount = Int(min(UInt64(imgTypeCountU), UInt64(typeCount)))
-            parsedImages.append(ImageDef(name: imgName, typeStart: typeStart, typeCount: imgTypeCount))
-            if typeStart >= 0 && typeStart <= typeCount && imgTypeCount <= typeCount - typeStart {
-                for t in typeStart..<(typeStart + imgTypeCount) {
-                    typeImageMap[t] = imgName
+        for img in detectedImages {
+            let clampedCount = min(max(0, img.typeCount), typeCount)
+            clampedImages.append(ImageDef(name: img.name, typeStart: img.typeStart, typeCount: clampedCount))
+            if img.typeStart >= 0 && img.typeStart <= typeCount && clampedCount <= typeCount - img.typeStart {
+                for t in img.typeStart..<(img.typeStart + clampedCount) {
+                    typeImageMap[t] = img.name
                 }
             }
         }
-        self.images = parsedImages
+        self.images = clampedImages
         self.typeToImageName = typeImageMap
+    }
+
+    private static func parseImages(
+        data: Data,
+        imgOff: Int,
+        imgSize: Int,
+        strOff: Int,
+        strSize: Int
+    ) -> [ImageDef] {
+        let candidateStrides = [40, 44, 48]
+        let chosenStride = candidateStrides.first { stride in
+            guard imgSize > 0, imgSize % stride == 0 else { return false }
+            let count = imgSize / stride
+            for i in 0..<min(count, 8) {
+                let base = imgOff + i * stride
+                let nameIdx = readUInt32LE(data, at: base + 0x00)
+                let typeStart = Int(readInt32LE(data, at: base + 0x08))
+                guard UInt64(nameIdx) < UInt64(strSize), typeStart >= 0 else { return false }
+            }
+            return true
+        } ?? 40
+
+        let imageCount = imgSize / chosenStride
+        var result: [ImageDef] = []
+        result.reserveCapacity(imageCount)
+        for i in 0..<imageCount {
+            let base = imgOff + i * chosenStride
+            let nameIdx = readUInt32LE(data, at: base + 0x00)
+            let typeStart = Int(readInt32LE(data, at: base + 0x08))
+            let imgTypeCountU = readUInt32LE(data, at: base + 0x0C)
+            let imgName = readString(data: data, tableOffset: strOff, tableSize: strSize, index: nameIdx)
+            let imgTypeCount = Int(min(UInt64(imgTypeCountU), UInt64(Int32.max)))
+            result.append(ImageDef(name: imgName, typeStart: typeStart, typeCount: imgTypeCount))
+        }
+        return result
+    }
+
+    private static func detectMethodLayout(
+        data: Data,
+        version: Int,
+        methOff: Int,
+        methSize: Int,
+        strSize: Int,
+        parametersCount: Int,
+        expectedTypeCountHint: Int?
+    ) -> (stride: Int, shift: Int) {
+        let defaultLayout = (version >= 31) ? (36, 4) : (32, 0)
+        guard methSize > 0 else { return defaultLayout }
+
+        var candidates: [(stride: Int, shift: Int)] = [defaultLayout]
+        for cand in [(32, 0), (36, 4), (36, 0), (40, 4), (40, 8)] {
+            if !candidates.contains(where: { $0.stride == cand.0 && $0.shift == cand.1 }) {
+                candidates.append(cand)
+            }
+        }
+
+        var best: (stride: Int, shift: Int, score: Int)?
+        for cand in candidates {
+            guard methSize % cand.stride == 0 else { continue }
+            let count = methSize / cand.stride
+            guard count > 0 else { continue }
+            let sampleCount = min(count, 64)
+            let step = max(1, count / sampleCount)
+            var valid = true
+            var score = (cand.stride == defaultLayout.0 && cand.shift == defaultLayout.1) ? 5 : 0
+            for s in 0..<sampleCount {
+                let idx = min(count - 1, s * step)
+                let base = methOff + idx * cand.stride
+                guard base + 0x20 + cand.shift <= data.count else { valid = false; break }
+                let nameIdx = readUInt32LE(data, at: base + 0x00)
+                let declType = Int(readInt32LE(data, at: base + 0x04))
+                let paramStart = Int(readInt32LE(data, at: base + 0x0C + cand.shift))
+                let token = readUInt32LE(data, at: base + 0x14 + cand.shift)
+                let paramCount = Int(readUInt16LE(data, at: base + 0x1E + cand.shift))
+                if UInt64(nameIdx) >= UInt64(strSize) || declType < 0 {
+                    valid = false
+                    break
+                }
+                if let hint = expectedTypeCountHint, declType >= hint {
+                    valid = false
+                    break
+                }
+                if paramCount > 0 {
+                    if paramStart < 0 || paramStart > parametersCount || paramCount > parametersCount - paramStart {
+                        valid = false
+                        break
+                    }
+                    score += 2
+                }
+                if (token & 0xFF00_0000) == 0x0600_0000 {
+                    score += 10
+                }
+            }
+            if valid {
+                if best == nil || score > best!.score {
+                    best = (cand.stride, cand.shift, score)
+                }
+            }
+        }
+        if let best {
+            return (best.stride, best.shift)
+        }
+        return defaultLayout
+    }
+
+    private static func detectTypeDefinitionLayout(
+        data: Data,
+        tdOff: Int,
+        tdSize: Int,
+        strSize: Int,
+        methOff: Int,
+        methCount: Int,
+        methodStride: Int,
+        fieldsCount: Int,
+        maxImageTypeEnd: Int,
+        imageTypeSum: Int
+    ) throws -> (stride: Int, countShift: Int) {
+        var candidateStrides: [Int] = []
+        func appendStride(_ s: Int) {
+            guard (72...160).contains(s), s % 4 == 0, tdSize % s == 0 else { return }
+            if !candidateStrides.contains(s) {
+                candidateStrides.append(s)
+            }
+        }
+
+        if maxImageTypeEnd > 0, tdSize % maxImageTypeEnd == 0 {
+            appendStride(tdSize / maxImageTypeEnd)
+        }
+        if imageTypeSum > 0, tdSize % imageTypeSum == 0 {
+            appendStride(tdSize / imageTypeSum)
+        }
+        for fallback in [88, 92, 96, 84, 100, 104] {
+            appendStride(fallback)
+        }
+
+        var best: (stride: Int, countShift: Int, score: Int)?
+        for stride in candidateStrides {
+            let typeCount = tdSize / stride
+            guard typeCount > 0 else { continue }
+            let sampleCount = min(typeCount, 96)
+            let step = max(1, typeCount / sampleCount)
+
+            for countShift in [0, 4, 8] {
+                let methodCountOff = 0x40 + countShift
+                let fieldCountOff = 0x44 + countShift
+                guard fieldCountOff + 2 <= stride else { continue }
+
+                var valid = true
+                var score = 0
+                if maxImageTypeEnd > 0 && typeCount == maxImageTypeEnd { score += 1000 }
+                if imageTypeSum > 0 && typeCount == imageTypeSum { score += 500 }
+                if countShift == stride - 88 { score += 5 }
+
+                for s in 0..<sampleCount {
+                    let typeIdx = min(typeCount - 1, s * step)
+                    let base = tdOff + typeIdx * stride
+                    let nameIdx = readUInt32LE(data, at: base + 0x00)
+                    let nsIdx = readUInt32LE(data, at: base + 0x04)
+                    let fieldStart = Int(readInt32LE(data, at: base + 0x20))
+                    let methodStart = Int(readInt32LE(data, at: base + 0x24))
+                    let methodCount = Int(readUInt16LE(data, at: base + methodCountOff))
+                    let fieldCount = Int(readUInt16LE(data, at: base + fieldCountOff))
+
+                    guard UInt64(nameIdx) < UInt64(strSize),
+                          UInt64(nsIdx) < UInt64(strSize),
+                          fieldStart >= -1,
+                          methodStart >= -1 else {
+                        valid = false
+                        break
+                    }
+                    if fieldCount > 0 {
+                        guard fieldStart >= 0, fieldStart <= fieldsCount, fieldCount <= fieldsCount - fieldStart else {
+                            valid = false
+                            break
+                        }
+                        score += 2
+                    }
+                    if methodCount > 0 {
+                        guard methodStart >= 0, methodStart <= methCount, methodCount <= methCount - methodStart else {
+                            valid = false
+                            break
+                        }
+                        let firstDecl = Int(readInt32LE(data, at: methOff + methodStart * methodStride + 0x04))
+                        let lastDecl = Int(readInt32LE(data, at: methOff + (methodStart + methodCount - 1) * methodStride + 0x04))
+                        guard firstDecl == typeIdx && lastDecl == typeIdx else {
+                            valid = false
+                            break
+                        }
+                        if methodStart + methodCount < methCount {
+                            let nextDecl = Int(readInt32LE(data, at: methOff + (methodStart + methodCount) * methodStride + 0x04))
+                            if nextDecl == typeIdx {
+                                valid = false
+                                break
+                            }
+                        }
+                        score += 20
+                    }
+                    let trailingToken = readUInt32LE(data, at: base + stride - 4)
+                    if (trailingToken & 0xFF00_0000) == 0x0200_0000 {
+                        score += 10
+                    }
+                }
+
+                if valid {
+                    if best == nil || score > best!.score {
+                        best = (stride, countShift, score)
+                    }
+                }
+            }
+        }
+
+        if let best {
+            return (best.stride, best.countShift)
+        }
+        throw PatchError.autoResolutionFailed(
+            "无法识别 global-metadata.dat 的 TypeDefinition 记录布局（tdSize=\(tdSize), imageTypes=\(maxImageTypeEnd)）"
+        )
     }
 
     func string(at index: UInt32) -> String {
@@ -1856,7 +2309,7 @@ private final class GlobalMetadataParser {
         let nameIdx = Self.readUInt32LE(data, at: base + 0x00)
         let declaringType = Int(Self.readInt32LE(data, at: base + 0x04))
         let returnType = Int(Self.readInt32LE(data, at: base + 0x08))
-        let shift = (version >= 31) ? 4 : 0
+        let shift = methodFieldShift
         let paramStart = Int(Self.readInt32LE(data, at: base + 0x0C + shift))
         let token = Self.readUInt32LE(data, at: base + 0x14 + shift)
         let paramCount = Int(Self.readUInt16LE(data, at: base + 0x1E + shift))

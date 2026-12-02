@@ -218,6 +218,207 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
     }
 }
 
+/// Dynamic C# member field byte offsets resolved from IL2CPP metadata & `fieldOffsets` table.
+public struct IL2CPPFieldOffsetSet: Sendable, Hashable, Codable {
+    public let sdkInterfaceInstance: UInt32
+    public let sdkInterfaceIsNativePlugin: UInt32
+    public let sdkInterfaceSDKMeta: UInt32
+    public let sdkExternalToolsInstance: UInt32
+    public let sdkExternalToolsPlugin: UInt32
+    public let networkerOverrideConfigs: UInt32
+    public let sdkMetaAppID: UInt32
+    public let sdkMetaAppKey: UInt32
+    public let sdkMetaChannel: UInt32
+    public let sdkMetaWorldId: UInt32
+    public let sdkMetaExtension: UInt32
+    public let sdkMetaAppCode: UInt32
+
+    public static let builtIn2791 = IL2CPPFieldOffsetSet(
+        sdkInterfaceInstance: 0x00,
+        sdkInterfaceIsNativePlugin: 0xb8,
+        sdkInterfaceSDKMeta: 0xc0,
+        sdkExternalToolsInstance: 0x10,
+        sdkExternalToolsPlugin: 0x18,
+        networkerOverrideConfigs: 0x48,
+        sdkMetaAppID: 0x10,
+        sdkMetaAppKey: 0x18,
+        sdkMetaChannel: 0x20,
+        sdkMetaWorldId: 0x28,
+        sdkMetaExtension: 0x30,
+        sdkMetaAppCode: 0x38
+    )
+
+    public init(
+        sdkInterfaceInstance: UInt32 = builtIn2791.sdkInterfaceInstance,
+        sdkInterfaceIsNativePlugin: UInt32 = builtIn2791.sdkInterfaceIsNativePlugin,
+        sdkInterfaceSDKMeta: UInt32 = builtIn2791.sdkInterfaceSDKMeta,
+        sdkExternalToolsInstance: UInt32 = builtIn2791.sdkExternalToolsInstance,
+        sdkExternalToolsPlugin: UInt32 = builtIn2791.sdkExternalToolsPlugin,
+        networkerOverrideConfigs: UInt32 = builtIn2791.networkerOverrideConfigs,
+        sdkMetaAppID: UInt32 = builtIn2791.sdkMetaAppID,
+        sdkMetaAppKey: UInt32 = builtIn2791.sdkMetaAppKey,
+        sdkMetaChannel: UInt32 = builtIn2791.sdkMetaChannel,
+        sdkMetaWorldId: UInt32 = builtIn2791.sdkMetaWorldId,
+        sdkMetaExtension: UInt32 = builtIn2791.sdkMetaExtension,
+        sdkMetaAppCode: UInt32 = builtIn2791.sdkMetaAppCode
+    ) {
+        self.sdkInterfaceInstance = sdkInterfaceInstance
+        self.sdkInterfaceIsNativePlugin = sdkInterfaceIsNativePlugin
+        self.sdkInterfaceSDKMeta = sdkInterfaceSDKMeta
+        self.sdkExternalToolsInstance = sdkExternalToolsInstance
+        self.sdkExternalToolsPlugin = sdkExternalToolsPlugin
+        self.networkerOverrideConfigs = networkerOverrideConfigs
+        self.sdkMetaAppID = sdkMetaAppID
+        self.sdkMetaAppKey = sdkMetaAppKey
+        self.sdkMetaChannel = sdkMetaChannel
+        self.sdkMetaWorldId = sdkMetaWorldId
+        self.sdkMetaExtension = sdkMetaExtension
+        self.sdkMetaAppCode = sdkMetaAppCode
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case sdkInterfaceInstance
+        case sdkInterfaceIsNativePlugin
+        case sdkInterfaceSDKMeta
+        case sdkExternalToolsInstance
+        case sdkExternalToolsPlugin
+        case networkerOverrideConfigs
+        case sdkMetaAppID
+        case sdkMetaAppKey
+        case sdkMetaChannel
+        case sdkMetaWorldId
+        case sdkMetaExtension
+        case sdkMetaAppCode
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.sdkInterfaceInstance = try Self.decodeOptionalFlexUInt32(c, key: .sdkInterfaceInstance) ?? Self.builtIn2791.sdkInterfaceInstance
+        self.sdkInterfaceIsNativePlugin = try Self.decodeOptionalFlexUInt32(c, key: .sdkInterfaceIsNativePlugin) ?? Self.builtIn2791.sdkInterfaceIsNativePlugin
+        self.sdkInterfaceSDKMeta = try Self.decodeOptionalFlexUInt32(c, key: .sdkInterfaceSDKMeta) ?? Self.builtIn2791.sdkInterfaceSDKMeta
+        self.sdkExternalToolsInstance = try Self.decodeOptionalFlexUInt32(c, key: .sdkExternalToolsInstance) ?? Self.builtIn2791.sdkExternalToolsInstance
+        self.sdkExternalToolsPlugin = try Self.decodeOptionalFlexUInt32(c, key: .sdkExternalToolsPlugin) ?? Self.builtIn2791.sdkExternalToolsPlugin
+        self.networkerOverrideConfigs = try Self.decodeOptionalFlexUInt32(c, key: .networkerOverrideConfigs) ?? Self.builtIn2791.networkerOverrideConfigs
+        self.sdkMetaAppID = try Self.decodeOptionalFlexUInt32(c, key: .sdkMetaAppID) ?? Self.builtIn2791.sdkMetaAppID
+        self.sdkMetaAppKey = try Self.decodeOptionalFlexUInt32(c, key: .sdkMetaAppKey) ?? Self.builtIn2791.sdkMetaAppKey
+        self.sdkMetaChannel = try Self.decodeOptionalFlexUInt32(c, key: .sdkMetaChannel) ?? Self.builtIn2791.sdkMetaChannel
+        self.sdkMetaWorldId = try Self.decodeOptionalFlexUInt32(c, key: .sdkMetaWorldId) ?? Self.builtIn2791.sdkMetaWorldId
+        self.sdkMetaExtension = try Self.decodeOptionalFlexUInt32(c, key: .sdkMetaExtension) ?? Self.builtIn2791.sdkMetaExtension
+        self.sdkMetaAppCode = try Self.decodeOptionalFlexUInt32(c, key: .sdkMetaAppCode) ?? Self.builtIn2791.sdkMetaAppCode
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(sdkInterfaceInstance)), forKey: .sdkInterfaceInstance)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(sdkInterfaceIsNativePlugin)), forKey: .sdkInterfaceIsNativePlugin)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(sdkInterfaceSDKMeta)), forKey: .sdkInterfaceSDKMeta)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(sdkExternalToolsInstance)), forKey: .sdkExternalToolsInstance)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(sdkExternalToolsPlugin)), forKey: .sdkExternalToolsPlugin)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(networkerOverrideConfigs)), forKey: .networkerOverrideConfigs)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(sdkMetaAppID)), forKey: .sdkMetaAppID)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(sdkMetaAppKey)), forKey: .sdkMetaAppKey)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(sdkMetaChannel)), forKey: .sdkMetaChannel)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(sdkMetaWorldId)), forKey: .sdkMetaWorldId)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(sdkMetaExtension)), forKey: .sdkMetaExtension)
+        try c.encode(IL2CPPOffsetSet.hexString(UInt64(sdkMetaAppCode)), forKey: .sdkMetaAppCode)
+    }
+
+    public func toPlistDictionary() -> [String: Any] {
+        [
+            "sdkInterfaceInstance": IL2CPPOffsetSet.hexString(UInt64(sdkInterfaceInstance)),
+            "sdkInterfaceIsNativePlugin": IL2CPPOffsetSet.hexString(UInt64(sdkInterfaceIsNativePlugin)),
+            "sdkInterfaceSDKMeta": IL2CPPOffsetSet.hexString(UInt64(sdkInterfaceSDKMeta)),
+            "sdkExternalToolsInstance": IL2CPPOffsetSet.hexString(UInt64(sdkExternalToolsInstance)),
+            "sdkExternalToolsPlugin": IL2CPPOffsetSet.hexString(UInt64(sdkExternalToolsPlugin)),
+            "networkerOverrideConfigs": IL2CPPOffsetSet.hexString(UInt64(networkerOverrideConfigs)),
+            "sdkMetaAppID": IL2CPPOffsetSet.hexString(UInt64(sdkMetaAppID)),
+            "sdkMetaAppKey": IL2CPPOffsetSet.hexString(UInt64(sdkMetaAppKey)),
+            "sdkMetaChannel": IL2CPPOffsetSet.hexString(UInt64(sdkMetaChannel)),
+            "sdkMetaWorldId": IL2CPPOffsetSet.hexString(UInt64(sdkMetaWorldId)),
+            "sdkMetaExtension": IL2CPPOffsetSet.hexString(UInt64(sdkMetaExtension)),
+            "sdkMetaAppCode": IL2CPPOffsetSet.hexString(UInt64(sdkMetaAppCode)),
+        ]
+    }
+
+    public func validate() throws {
+        let checks: [(key: String, value: UInt32, minVal: UInt32, align8: Bool)] = [
+            ("sdkInterfaceInstance", sdkInterfaceInstance, 0, true),
+            ("sdkInterfaceIsNativePlugin", sdkInterfaceIsNativePlugin, 0x10, false),
+            ("sdkInterfaceSDKMeta", sdkInterfaceSDKMeta, 0x10, true),
+            ("sdkExternalToolsInstance", sdkExternalToolsInstance, 0, true),
+            ("sdkExternalToolsPlugin", sdkExternalToolsPlugin, 0, true),
+            ("networkerOverrideConfigs", networkerOverrideConfigs, 0x10, true),
+            ("sdkMetaAppID", sdkMetaAppID, 0x10, true),
+            ("sdkMetaAppKey", sdkMetaAppKey, 0x10, true),
+            ("sdkMetaChannel", sdkMetaChannel, 0x10, true),
+            ("sdkMetaWorldId", sdkMetaWorldId, 0x10, true),
+            ("sdkMetaExtension", sdkMetaExtension, 0x10, true),
+            ("sdkMetaAppCode", sdkMetaAppCode, 0x10, true),
+        ]
+        for check in checks {
+            guard check.value >= check.minVal && check.value <= 0x1000 else {
+                throw PatchError.invalidCustomProfile("字段偏移 \(check.key) 超出有效范围：0x\(String(check.value, radix: 16))")
+            }
+            if check.align8 && (check.value & 7) != 0 {
+                throw PatchError.invalidCustomProfile("指针字段偏移 \(check.key) 未按 8 字节对齐：0x\(String(check.value, radix: 16))")
+            }
+        }
+        let sdkMetaOffsets = [
+            sdkMetaAppID, sdkMetaAppKey, sdkMetaChannel,
+            sdkMetaWorldId, sdkMetaExtension, sdkMetaAppCode
+        ]
+        guard Set(sdkMetaOffsets).count == 6 else {
+            throw PatchError.invalidCustomProfile("SDKMeta 的 6 个字段偏移存在重复")
+        }
+    }
+
+    static func decodeFromPlistDictionary(_ dict: [String: Any]) throws -> IL2CPPFieldOffsetSet {
+        func opt(_ key: String, fallback: UInt32) throws -> UInt32 {
+            guard let raw = dict[key] else { return fallback }
+            guard let u64 = IL2CPPOffsetSet.parseFlexibleUInt64(raw),
+                  let u32 = UInt32(exactly: u64) else {
+                throw PatchError.invalidCustomProfile("fieldOffsets 字段 \(key) 格式无效")
+            }
+            return u32
+        }
+        return IL2CPPFieldOffsetSet(
+            sdkInterfaceInstance: try opt("sdkInterfaceInstance", fallback: builtIn2791.sdkInterfaceInstance),
+            sdkInterfaceIsNativePlugin: try opt("sdkInterfaceIsNativePlugin", fallback: builtIn2791.sdkInterfaceIsNativePlugin),
+            sdkInterfaceSDKMeta: try opt("sdkInterfaceSDKMeta", fallback: builtIn2791.sdkInterfaceSDKMeta),
+            sdkExternalToolsInstance: try opt("sdkExternalToolsInstance", fallback: builtIn2791.sdkExternalToolsInstance),
+            sdkExternalToolsPlugin: try opt("sdkExternalToolsPlugin", fallback: builtIn2791.sdkExternalToolsPlugin),
+            networkerOverrideConfigs: try opt("networkerOverrideConfigs", fallback: builtIn2791.networkerOverrideConfigs),
+            sdkMetaAppID: try opt("sdkMetaAppID", fallback: builtIn2791.sdkMetaAppID),
+            sdkMetaAppKey: try opt("sdkMetaAppKey", fallback: builtIn2791.sdkMetaAppKey),
+            sdkMetaChannel: try opt("sdkMetaChannel", fallback: builtIn2791.sdkMetaChannel),
+            sdkMetaWorldId: try opt("sdkMetaWorldId", fallback: builtIn2791.sdkMetaWorldId),
+            sdkMetaExtension: try opt("sdkMetaExtension", fallback: builtIn2791.sdkMetaExtension),
+            sdkMetaAppCode: try opt("sdkMetaAppCode", fallback: builtIn2791.sdkMetaAppCode)
+        )
+    }
+
+    private static func decodeOptionalFlexUInt32(
+        _ container: KeyedDecodingContainer<CodingKeys>,
+        key: CodingKeys
+    ) throws -> UInt32? {
+        guard container.contains(key) else { return nil }
+        if (try? container.decodeNil(forKey: key)) == true { return nil }
+        if let intVal = try? container.decode(UInt32.self, forKey: key) {
+            return intVal
+        }
+        if let strVal = try? container.decode(String.self, forKey: key),
+           let parsed = IL2CPPOffsetSet.parseHexOrDecimal(strVal),
+           let exact = UInt32(exactly: parsed) {
+            return exact
+        }
+        throw DecodingError.dataCorruptedError(
+            forKey: key,
+            in: container,
+            debugDescription: "期望非负整数或 0x 十六进制字段偏移字符串"
+        )
+    }
+}
+
 /// A portable, version-specific IL2CPP runtime offset profile that can be either:
 /// - manually imported by the user (`.json` or `.plist`) to adapt future game updates without rebuilding the App, or
 /// - automatically synthesized on-device by `IL2CPPAutoResolver`.
@@ -233,6 +434,7 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
     public let unityTextSize: UInt64?
     public let unityTextSHA256: String?
     public let il2cppOffsets: IL2CPPOffsetSet
+    public let fieldOffsets: IL2CPPFieldOffsetSet?
     public let notes: String?
     public let importedAt: Date?
 
@@ -248,6 +450,7 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
         unityTextSize: UInt64? = nil,
         unityTextSHA256: String? = nil,
         il2cppOffsets: IL2CPPOffsetSet,
+        fieldOffsets: IL2CPPFieldOffsetSet? = nil,
         notes: String? = nil,
         importedAt: Date? = nil
     ) {
@@ -264,6 +467,7 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
         let cleanedSHA = unityTextSHA256?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         self.unityTextSHA256 = (cleanedSHA?.isEmpty == false) ? cleanedSHA : nil
         self.il2cppOffsets = il2cppOffsets
+        self.fieldOffsets = fieldOffsets
         self.notes = notes
         self.importedAt = importedAt
     }
@@ -280,6 +484,7 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
         case unityTextSize
         case unityTextSHA256
         case il2cppOffsets
+        case fieldOffsets
         case notes
         case importedAt
     }
@@ -370,6 +575,7 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
         }
 
         let offsetsVal = try c.decode(IL2CPPOffsetSet.self, forKey: .il2cppOffsets)
+        let fieldOffsetsVal = try c.decodeIfPresent(IL2CPPFieldOffsetSet.self, forKey: .fieldOffsets)
         let notesVal = try c.decodeIfPresent(String.self, forKey: .notes)
         let importedVal = try c.decodeIfPresent(Date.self, forKey: .importedAt)
 
@@ -384,6 +590,7 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
         self.unityTextSize = (textSizeVal ?? 0) > 0 ? textSizeVal : nil
         self.unityTextSHA256 = (textSHAVal?.isEmpty == false) ? textSHAVal : nil
         self.il2cppOffsets = offsetsVal
+        self.fieldOffsets = fieldOffsetsVal
         self.notes = notesVal
         self.importedAt = importedVal
     }
@@ -494,6 +701,15 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
         let textSize = IL2CPPOffsetSet.parseFlexibleUInt64(dict["unityTextSize"])
         let textSHA = dict["unityTextSHA256"] as? String
         let notes = dict["notes"] as? String
+        let fieldOffsets: IL2CPPFieldOffsetSet?
+        if let rawFieldOffsets = dict["fieldOffsets"] {
+            guard let fieldDict = rawFieldOffsets as? [String: Any] else {
+                throw PatchError.invalidCustomProfile("Plist 的 fieldOffsets 必须为字典")
+            }
+            fieldOffsets = try IL2CPPFieldOffsetSet.decodeFromPlistDictionary(fieldDict)
+        } else {
+            fieldOffsets = nil
+        }
 
         return RuntimeOffsetProfile(
             schema: schema,
@@ -506,6 +722,7 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
             unityTextSize: textSize,
             unityTextSHA256: textSHA,
             il2cppOffsets: offsets,
+            fieldOffsets: fieldOffsets,
             notes: notes,
             importedAt: Date()
         )
@@ -538,6 +755,7 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
             }
         }
         try il2cppOffsets.validateRequiredNonZero()
+        try fieldOffsets?.validate()
     }
 
     /// Encodes a clean human-readable JSON file (with `0x` hex offsets) suitable for sharing and re-importing.
@@ -552,6 +770,9 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
             "unityUUID": unityUUID.lowercased(),
             "il2cppOffsets": il2cppOffsets.toPlistDictionary(),
         ]
+        if let fieldOffsets {
+            root["fieldOffsets"] = fieldOffsets.toPlistDictionary()
+        }
         if let size = unityTextSize, let sha = unityTextSHA256, size > 0, !sha.isEmpty {
             root["unityTextSize"] = IL2CPPOffsetSet.hexString(size)
             root["unityTextSHA256"] = sha.lowercased()
@@ -575,7 +796,7 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
     /// Always explicitly writes `unityTextSize` (`0x0` when omitted) and `unityTextSHA256` (`""` when omitted)
     /// so the bridge never inherits built-in 2.7.91 defaults.
     public func encodeToRuntimeProfilePlistData() throws -> Data {
-        let root: [String: Any] = [
+        var root: [String: Any] = [
             "schema": schema,
             "revision": revision,
             "version": version,
@@ -585,6 +806,9 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
             "unityTextSHA256": (unityTextSHA256 ?? "").lowercased(),
             "il2cppOffsets": il2cppOffsets.toPlistDictionary(),
         ]
+        if let fieldOffsets {
+            root["fieldOffsets"] = fieldOffsets.toPlistDictionary()
+        }
         do {
             return try PropertyListSerialization.data(fromPropertyList: root, format: .binary, options: 0)
         } catch {
@@ -620,6 +844,7 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
             unityTextSize: unityTextSize,
             unityTextSHA256: unityTextSHA256,
             il2cppOffsets: il2cppOffsets,
+            fieldOffsets: fieldOffsets,
             notes: notes,
             importedAt: date
         )

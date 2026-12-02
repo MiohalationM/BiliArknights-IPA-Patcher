@@ -55,10 +55,10 @@ public struct IncompatibilityReport: Sendable, Hashable {
             return "检测到未砸壳（已加密）IPA（版本 \(actualVersion) / Build \(actualBuild)），请导入已砸壳的官服 IPA。"
         }
         if let autoReason = autoAdaptationFailureReason {
-            return "当前游戏版本为 \(actualVersion)（Build \(actualBuild)），未匹配到内置版本或已导入配置，且自动适配未通过：\(autoReason)"
+            return "当前游戏版本为 \(actualVersion)（Build \(actualBuild)），自动适配未通过：\(autoReason)"
         }
         if autoAdaptationAttempted {
-            return "当前游戏版本为 \(actualVersion)（Build \(actualBuild)），暂未匹配到适配配置，你可以导入新版手工配置后再试。"
+            return "当前游戏版本为 \(actualVersion)（Build \(actualBuild)），暂未能完成自动适配。"
         }
         return "当前游戏版本为 \(actualVersion)（Build \(actualBuild)），与内置支持版本 \(targetVersion)（Build \(targetBuild)）不一致（共 \(mismatches.count) 项）。"
     }

@@ -34,21 +34,6 @@ final class SystemDocumentPickerPresenter: NSObject, UIDocumentPickerDelegate, U
         )
     }
 
-    /// Presents a document picker tailored for importing manual `.json` / `.plist` adaptation profiles.
-    func presentProfileImporter(
-        onPick: @escaping (URL) -> Void,
-        onCancel: @escaping () -> Void,
-        onPresentationFailure: @escaping (String) -> Void
-    ) {
-        let types: [UTType] = [.json, .propertyList, .xml, .data]
-        presentOpeningPicker(
-            contentTypes: types,
-            onPick: onPick,
-            onCancel: onCancel,
-            onPresentationFailure: onPresentationFailure
-        )
-    }
-
     private func presentOpeningPicker(
         contentTypes: [UTType],
         onPick: @escaping (URL) -> Void,

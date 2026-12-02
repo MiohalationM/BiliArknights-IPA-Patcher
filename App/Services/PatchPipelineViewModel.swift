@@ -8,51 +8,21 @@ enum SystemExportResult: Sendable {
     case failed(String)
 }
 
-struct AutoResolverSelfCheckResult: Equatable, Sendable {
-    let fileName: String
-    let hostVersion: String
-    let hostBuild: String
-    let metadataVersion: Int
-    let durationSeconds: TimeInterval
-    let isConfirmedCompatible: Bool
-    let abiChecksSummary: String
-    let unverifiedReasons: [String]
-    let comparisons: [IL2CPPOffsetComparison]
-    let resolvedProfile: RuntimeOffsetProfile?
-
-    var matchedCount: Int {
-        comparisons.filter(\.isMatch).count
-    }
-
-    var totalCount: Int {
-        comparisons.count
-    }
-
-    var allMatched: Bool {
-        isConfirmedCompatible && matchedCount == totalCount && totalCount > 0
-    }
-}
-
 @MainActor
 final class PatchPipelineViewModel: ObservableObject {
     private static let iconPrefKey = "ArknightsPatcher.applyCustomBiliIcons"
-    private static let autoAdaptPrefKey = "ArknightsPatcher.enableAutoAdaptation"
 
     @Published var state: PatchSessionState = .idle
-    @Published var isShowingProfileManager: Bool = false
 
-    // User preferences (persisted in UserDefaults)
+    // User preference (persisted in UserDefaults)
     @Published var applyCustomBiliIcons: Bool {
         didSet { UserDefaults.standard.set(applyCustomBiliIcons, forKey: Self.iconPrefKey) }
-    }
-    @Published var enableAutoAdaptation: Bool {
-        didSet { UserDefaults.standard.set(enableAutoAdaptation, forKey: Self.autoAdaptPrefKey) }
     }
 
     var currentPatchOptions: PatchOptions {
         PatchOptions(
             applyCustomBiliIcons: applyCustomBiliIcons,
-            enableAutoAdaptation: enableAutoAdaptation
+            enableAutoAdaptation: true
         )
     }
 
@@ -60,17 +30,6 @@ final class PatchPipelineViewModel: ObservableObject {
     @Published private(set) var builtInKit: VerifiedPatchKit?
     @Published private(set) var builtInKitCheckError: String?
     @Published private(set) var isCheckingBuiltInKit: Bool = false
-
-    // Imported manual profiles state
-    @Published private(set) var customProfiles: [RuntimeOffsetProfile] = []
-    @Published private(set) var profileFeedbackMessage: String?
-    @Published private(set) var profileFeedbackIsError: Bool = false
-
-    // On-device 2.7.91 auto-resolver self-check state
-    @Published private(set) var isRunningSelfCheck: Bool = false
-    @Published private(set) var selfCheckStatus: String?
-    @Published private(set) var selfCheckError: String?
-    @Published private(set) var selfCheckResult: AutoResolverSelfCheckResult?
 
     // Local cache & pending export state (all published so SwiftUI always updates reliably)
     @Published private(set) var cachedStorageBytes: UInt64 = 0
@@ -83,11 +42,9 @@ final class PatchPipelineViewModel: ObservableObject {
     private var hasPerformedStartup: Bool = false
     private var startupCleanupTask: Task<Void, Never>?
     private var activeTask: Task<Void, Never>?
-    private var selfCheckTask: Task<Void, Never>?
     private var currentTransientDirectory: URL?
     private var activeSourceURL: URL?
     private var activeBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
-    private var selfCheckBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
 
     init() {
         let defaults = UserDefaults.standard
@@ -95,11 +52,6 @@ final class PatchPipelineViewModel: ObservableObject {
             self.applyCustomBiliIcons = defaults.bool(forKey: Self.iconPrefKey)
         } else {
             self.applyCustomBiliIcons = true
-        }
-        if defaults.object(forKey: Self.autoAdaptPrefKey) != nil {
-            self.enableAutoAdaptation = defaults.bool(forKey: Self.autoAdaptPrefKey)
-        } else {
-            self.enableAutoAdaptation = true
         }
     }
 
@@ -120,7 +72,6 @@ final class PatchPipelineViewModel: ObservableObject {
         let excludedInbox = activeSourceURL
         let isCurrentlyIdle = (state == .idle)
 
-        reloadCustomProfiles()
         if let restored = TempWorkspaceManager.loadPendingExport() {
             activePendingRecord = restored
             if isCurrentlyIdle {
@@ -148,196 +99,6 @@ final class PatchPipelineViewModel: ObservableObject {
             }
         }
         verifyBuiltInKitInBackground()
-    }
-
-    func reloadCustomProfiles() {
-        customProfiles = CustomProfileStore.loadAll()
-    }
-
-    func openProfileManager() {
-        profileFeedbackMessage = nil
-        profileFeedbackIsError = false
-        reloadCustomProfiles()
-        isShowingProfileManager = true
-    }
-
-    func importCustomProfileFromFiles() {
-        profileFeedbackMessage = nil
-        profileFeedbackIsError = false
-        documentPickerPresenter.presentProfileImporter(
-            onPick: { [weak self] url in
-                self?.handlePickedCustomProfile(url: url)
-            },
-            onCancel: {},
-            onPresentationFailure: { [weak self] reason in
-                self?.profileFeedbackMessage = reason
-                self?.profileFeedbackIsError = true
-            }
-        )
-    }
-
-    private func handlePickedCustomProfile(url: URL) {
-        do {
-            let imported = try CustomProfileStore.importProfile(from: url)
-            reloadCustomProfiles()
-            profileFeedbackMessage = "已导入「\(imported.name)」（\(imported.version) / build \(imported.build)）"
-            profileFeedbackIsError = false
-        } catch {
-            profileFeedbackMessage = error.localizedDescription
-            profileFeedbackIsError = true
-        }
-    }
-
-    func deleteCustomProfile(_ profile: RuntimeOffsetProfile) {
-        do {
-            try CustomProfileStore.delete(profileID: profile.id)
-            reloadCustomProfiles()
-            profileFeedbackMessage = "已删除配置「\(profile.name)」"
-            profileFeedbackIsError = false
-        } catch {
-            profileFeedbackMessage = "删除失败：\(error.localizedDescription)"
-            profileFeedbackIsError = true
-        }
-    }
-
-    /// Exports an auto-resolved or self-checked `RuntimeOffsetProfile` as a shareable `.json` file.
-    func exportRuntimeProfileJSON(_ profile: RuntimeOffsetProfile, onNotice: ((String, Bool) -> Void)? = nil) {
-        let tempFileURL: URL
-        do {
-            tempFileURL = try TempWorkspaceManager.writeTemporaryProfileExportJSON(for: profile)
-        } catch {
-            let msg = "生成配置 JSON 失败：\(error.localizedDescription)"
-            profileFeedbackMessage = msg
-            profileFeedbackIsError = true
-            onNotice?(msg, true)
-            return
-        }
-        let tempDir = tempFileURL.deletingLastPathComponent()
-        documentPickerPresenter.presentExporter(fileURL: tempFileURL) { [weak self] exportResult in
-            TempWorkspaceManager.removeSessionDirectory(tempDir)
-            switch exportResult {
-            case .saved(let urls):
-                let savedName = urls.first?.lastPathComponent ?? tempFileURL.lastPathComponent
-                let msg = "已导出适配配置：\(savedName)"
-                self?.profileFeedbackMessage = msg
-                self?.profileFeedbackIsError = false
-                onNotice?(msg, false)
-            case .cancelled:
-                break
-            case .failed(let reason):
-                let msg = "导出适配配置失败：\(reason)"
-                self?.profileFeedbackMessage = msg
-                self?.profileFeedbackIsError = true
-                onNotice?(msg, true)
-            }
-        }
-    }
-
-    func copyRuntimeProfileJSON(_ profile: RuntimeOffsetProfile) -> Bool {
-        guard let json = try? profile.encodeToPrettyJSONString() else {
-            return false
-        }
-        UIPasteboard.general.string = json
-        return true
-    }
-
-    func runAutoResolverSelfCheckFromFiles() {
-        guard !isRunningSelfCheck else { return }
-        selfCheckError = nil
-        selfCheckStatus = nil
-        documentPickerPresenter.presentImporter(
-            onPick: { [weak self] url in
-                self?.executeAutoResolverSelfCheck(sourceURL: url)
-            },
-            onCancel: {},
-            onPresentationFailure: { [weak self] reason in
-                self?.selfCheckError = reason
-            }
-        )
-    }
-
-    func cancelAutoResolverSelfCheck() {
-        selfCheckTask?.cancel()
-    }
-
-    private func executeAutoResolverSelfCheck(sourceURL: URL) {
-        selfCheckTask?.cancel()
-        isRunningSelfCheck = true
-        selfCheckError = nil
-        selfCheckResult = nil
-        selfCheckStatus = "正在准备读取 IPA…"
-        let fileName = sourceURL.lastPathComponent
-
-        UIApplication.shared.isIdleTimerDisabled = true
-        endSelfCheckBackgroundTask()
-        selfCheckBackgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "ArknightsSelfCheck") { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.selfCheckTask?.cancel()
-                self?.endSelfCheckBackgroundTask()
-            }
-        }
-
-        let pendingStartupCleanup = startupCleanupTask
-        startupCleanupTask?.cancel()
-        selfCheckTask = Task.detached(priority: .userInitiated) { [weak viewModel = self] in
-            await pendingStartupCleanup?.value
-            let accessed = sourceURL.startAccessingSecurityScopedResource()
-            defer {
-                if accessed {
-                    sourceURL.stopAccessingSecurityScopedResource()
-                }
-                TempWorkspaceManager.cleanupImportedInboxCopyIfNeeded(sourceURL)
-                Task { @MainActor [weak viewModel] in
-                    guard let viewModel else { return }
-                    viewModel.isRunningSelfCheck = false
-                    if !viewModel.state.isProcessing {
-                        UIApplication.shared.isIdleTimerDisabled = false
-                    }
-                    viewModel.endSelfCheckBackgroundTask()
-                    viewModel.refreshCacheSize()
-                }
-            }
-
-            do {
-                let engine = try IPAPatcherEngine.builtInDefault()
-                let output = try Self.withCoordinatedRead(at: sourceURL) { readableURL in
-                    try engine.selfCheckAutoResolver(ipaURL: readableURL) { [weak viewModel] status in
-                        Task { @MainActor [weak viewModel] in
-                            viewModel?.selfCheckStatus = status
-                        }
-                    }
-                }
-                let result = AutoResolverSelfCheckResult(
-                    fileName: fileName,
-                    hostVersion: output.host.version,
-                    hostBuild: output.host.build,
-                    metadataVersion: output.report.metadataVersion,
-                    durationSeconds: output.report.durationSeconds,
-                    isConfirmedCompatible: output.report.isConfirmedCompatible,
-                    abiChecksSummary: output.report.abiChecksSummary,
-                    unverifiedReasons: output.report.unverifiedReasons,
-                    comparisons: output.comparisons,
-                    resolvedProfile: output.report.profile
-                )
-                await MainActor.run { [weak viewModel] in
-                    viewModel?.selfCheckResult = result
-                    viewModel?.selfCheckStatus = nil
-                    viewModel?.selfCheckError = nil
-                }
-            } catch is CancellationError {
-                await MainActor.run { [weak viewModel] in
-                    viewModel?.selfCheckResult = nil
-                    viewModel?.selfCheckStatus = nil
-                    viewModel?.selfCheckError = "已取消自动定位验算。"
-                }
-            } catch {
-                await MainActor.run { [weak viewModel] in
-                    viewModel?.selfCheckResult = nil
-                    viewModel?.selfCheckStatus = nil
-                    viewModel?.selfCheckError = error.localizedDescription
-                }
-            }
-        }
     }
 
     func refreshCacheSize() {
@@ -395,19 +156,13 @@ final class PatchPipelineViewModel: ObservableObject {
     }
 
     func handleIncomingOpenURL(_ url: URL) {
-        if state.isProcessing || isRunningSelfCheck {
+        if state.isProcessing {
             TempWorkspaceManager.cleanupImportedInboxCopyIfNeeded(url)
             incomingBusyNotice = "当前正在处理任务，已忽略外部打开的「\(url.lastPathComponent)」，请等待完成后重试。"
             refreshCacheSize()
             return
         }
         incomingBusyNotice = nil
-        let ext = url.pathExtension.lowercased()
-        if ext == "json" || ext == "plist" {
-            openProfileManager()
-            handlePickedCustomProfile(url: url)
-            return
-        }
         storageNotice = nil
         startProcessing(sourceURL: url)
     }
@@ -421,7 +176,6 @@ final class PatchPipelineViewModel: ObservableObject {
         TempWorkspaceManager.removeSessionDirectory(currentTransientDirectory)
         currentTransientDirectory = nil
         activeSourceURL = sourceURL
-        isShowingProfileManager = false
         storageNotice = nil
         incomingBusyNotice = nil
 
@@ -441,7 +195,6 @@ final class PatchPipelineViewModel: ObservableObject {
         }
 
         let optionsSnapshot = currentPatchOptions
-        let customProfilesSnapshot = customProfiles
 
         let initialProgress = PatchProgress(
             stage: .verifyingKit,
@@ -481,9 +234,7 @@ final class PatchPipelineViewModel: ObservableObject {
                 Task { @MainActor [weak viewModel] in
                     guard let viewModel else { return }
                     viewModel.activeSourceURL = nil
-                    if !viewModel.isRunningSelfCheck {
-                        UIApplication.shared.isIdleTimerDisabled = false
-                    }
+                    UIApplication.shared.isIdleTimerDisabled = false
                     viewModel.endActiveBackgroundTask()
                     viewModel.refreshCacheSize()
                 }
@@ -557,11 +308,11 @@ final class PatchPipelineViewModel: ObservableObject {
                         host.sourceFileSize
                     )
 
-                    // 2. Entry 2: 3-Tier Compatibility Matching (Manual > Built-in > Confirmed Auto IL2CPP).
+                    // 2. Entry 2: Compatibility Matching (Built-in > Confirmed Auto IL2CPP).
                     let matchResult = try engine.matchCompatibility(
                         for: host,
                         verifiedKits: verifiedKits,
-                        customProfiles: customProfilesSnapshot,
+                        customProfiles: [],
                         options: optionsSnapshot,
                         sourceIPAURL: readableSourceURL,
                         inputSession: inputSession
@@ -773,13 +524,6 @@ final class PatchPipelineViewModel: ObservableObject {
         if activeBackgroundTaskID != .invalid {
             UIApplication.shared.endBackgroundTask(activeBackgroundTaskID)
             activeBackgroundTaskID = .invalid
-        }
-    }
-
-    private func endSelfCheckBackgroundTask() {
-        if selfCheckBackgroundTaskID != .invalid {
-            UIApplication.shared.endBackgroundTask(selfCheckBackgroundTaskID)
-            selfCheckBackgroundTaskID = .invalid
         }
     }
 
