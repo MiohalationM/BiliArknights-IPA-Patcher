@@ -4,7 +4,11 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     private static let githubReleasesURL = URL(string: "https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases")!
+    private static let githubLatestReleaseURL = URL(string: "https://api.github.com/repos/MiohalationM/BiliArknights-IPA-Patcher/releases/latest")!
 
+    @Environment(\.scenePhase) private var scenePhase
+    @AppStorage("githubLastUpdateCheck") private var lastUpdateCheck = 0.0
+    @AppStorage("githubLatestReleaseTag") private var latestReleaseTag = ""
     @StateObject private var viewModel = PatchPipelineViewModel()
     @State private var isShowingQuickGuide = false
 
@@ -152,6 +156,11 @@ struct ContentView: View {
             .task {
                 viewModel.performStartupSetup()
             }
+            .task(id: canCheckForUpdates) {
+                if canCheckForUpdates {
+                    await checkForUpdates()
+                }
+            }
         }
     }
 
@@ -196,26 +205,81 @@ struct ContentView: View {
         .appCard(cornerRadius: 22)
     }
 
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.1"
+    }
+
     private var appVersionSummary: String {
-        let info = Bundle.main.infoDictionary
-        let version = (info?["CFBundleShortVersionString"] as? String) ?? "1.2.1"
-        let build = (info?["CFBundleVersion"] as? String) ?? "19"
-        return "\(version) (Build \(build))"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "19"
+        return "\(appVersion) (Build \(build))"
+    }
+
+    private var availableUpdateTag: String? {
+        guard let installed = Self.versionComponents(appVersion),
+              let latest = Self.versionComponents(latestReleaseTag),
+              installed.lexicographicallyPrecedes(latest) else { return nil }
+        return latestReleaseTag
+    }
+
+    private var canCheckForUpdates: Bool {
+        scenePhase == .active && !viewModel.state.isProcessing
+    }
+
+    private func checkForUpdates() async {
+        let now = Date().timeIntervalSince1970
+        guard now < lastUpdateCheck || now - lastUpdateCheck >= 24 * 60 * 60 else { return }
+
+        var request = URLRequest(url: Self.githubLatestReleaseURL, timeoutInterval: 8)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            try Task.checkCancellation()
+            if (response as? HTTPURLResponse)?.statusCode == 200,
+               let release = try? JSONDecoder().decode(GitHubRelease.self, from: data),
+               Self.versionComponents(release.tag_name) != nil {
+                latestReleaseTag = release.tag_name
+            }
+        } catch {
+            // A failed check leaves the previous result and release link usable.
+            guard !Task.isCancelled else { return }
+        }
+        lastUpdateCheck = now
+    }
+
+    private static func versionComponents(_ version: String) -> [Int]? {
+        let number = version.hasPrefix("v") ? version.dropFirst() : version[...]
+        let parts = number.split(separator: ".", omittingEmptySubsequences: false)
+        let values = parts.compactMap { Int($0) }
+        guard parts.count == 3, values.count == 3, values.allSatisfy({ $0 >= 0 }) else { return nil }
+        return values
+    }
+
+    private struct GitHubRelease: Decodable {
+        let tag_name: String
     }
 
     private var footerNotice: some View {
         VStack(spacing: 12) {
             if !viewModel.state.isProcessing {
-                Link(destination: Self.githubReleasesURL) {
+                let updateTag = availableUpdateTag
+                let destination = updateTag.map {
+                    Self.githubReleasesURL.appendingPathComponent("tag").appendingPathComponent($0)
+                } ?? Self.githubReleasesURL
+                Link(destination: destination) {
                     HStack(spacing: 12) {
                         IconBadge(systemName: "arrow.down.circle.fill", color: AppTheme.brandCyan, size: 32, iconScale: 0.48)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("GitHub 项目与更新")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.primary)
-                            Text("当前版本 v\(appVersionSummary) · 打开 GitHub 获取最新版")
+                            Text("当前版本 v\(appVersionSummary)")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
+                            if let updateTag {
+                                Text("可更新至 \(updateTag)")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(AppTheme.brandCyan)
+                            }
                         }
                         Spacer(minLength: 4)
                         Image(systemName: "arrow.up.right")
