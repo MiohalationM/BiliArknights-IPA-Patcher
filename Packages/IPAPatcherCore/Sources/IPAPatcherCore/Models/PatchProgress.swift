@@ -70,6 +70,7 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
     public let durationSeconds: TimeInterval
     public let adaptationMode: AdaptationMode
     public let appliedCustomBiliIcons: Bool
+    public let outputBundleID: String
     public let profileDisplayName: String?
     public let generatedRuntimeProfile: RuntimeOffsetProfile?
 
@@ -87,6 +88,7 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         durationSeconds: TimeInterval,
         adaptationMode: AdaptationMode = .autoResolved,
         appliedCustomBiliIcons: Bool = true,
+        outputBundleID: String? = nil,
         profileDisplayName: String? = nil,
         generatedRuntimeProfile: RuntimeOffsetProfile? = nil
     ) {
@@ -103,6 +105,7 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         self.durationSeconds = durationSeconds
         self.adaptationMode = adaptationMode
         self.appliedCustomBiliIcons = appliedCustomBiliIcons
+        self.outputBundleID = outputBundleID ?? hostProfile.bundleID
         self.profileDisplayName = profileDisplayName
         self.generatedRuntimeProfile = generatedRuntimeProfile
     }
@@ -121,6 +124,7 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         case durationSeconds
         case adaptationMode
         case appliedCustomBiliIcons
+        case outputBundleID
         case profileDisplayName
         case generatedRuntimeProfile
     }
@@ -140,6 +144,7 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         self.durationSeconds = try c.decode(TimeInterval.self, forKey: .durationSeconds)
         self.adaptationMode = (try? c.decodeIfPresent(AdaptationMode.self, forKey: .adaptationMode)) ?? .autoResolved
         self.appliedCustomBiliIcons = (try? c.decodeIfPresent(Bool.self, forKey: .appliedCustomBiliIcons)) ?? true
+        self.outputBundleID = try c.decodeIfPresent(String.self, forKey: .outputBundleID) ?? hostProfile.bundleID
         self.profileDisplayName = try? c.decodeIfPresent(String.self, forKey: .profileDisplayName)
         self.generatedRuntimeProfile = try? c.decodeIfPresent(RuntimeOffsetProfile.self, forKey: .generatedRuntimeProfile)
     }

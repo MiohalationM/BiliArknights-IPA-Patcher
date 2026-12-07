@@ -940,6 +940,19 @@ public struct PatchOptions: Sendable, Hashable, Codable {
     /// for future Arknights versions not covered by a manual profile or built-in baseline.
     public var enableAutoAdaptation: Bool
 
+    /// A replacement for the main app's Bundle ID. Nil preserves the input Bundle ID.
+    public var outputBundleID: String?
+
+    /// Adds a metadata field to work around Sideloadly's binary plist reference-width bug.
+    public var sideloadlyCompatibility: Bool
+
+    public static let coexistenceBundleID = "com.hypergryph.arknights.bili"
+
+    public static func isValidOutputBundleID(_ value: String) -> Bool {
+        value.range(of: #"\A[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9][A-Za-z0-9-]*)+\z"#,
+                    options: .regularExpression) != nil
+    }
+
     public static let `default` = PatchOptions(
         applyCustomBiliIcons: true,
         enableAutoAdaptation: true
@@ -947,9 +960,23 @@ public struct PatchOptions: Sendable, Hashable, Codable {
 
     public init(
         applyCustomBiliIcons: Bool = true,
-        enableAutoAdaptation: Bool = true
+        enableAutoAdaptation: Bool = true,
+        outputBundleID: String? = nil,
+        sideloadlyCompatibility: Bool = false
     ) {
         self.applyCustomBiliIcons = applyCustomBiliIcons
         self.enableAutoAdaptation = enableAutoAdaptation
+        self.outputBundleID = outputBundleID
+        self.sideloadlyCompatibility = sideloadlyCompatibility
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            applyCustomBiliIcons: try container.decode(Bool.self, forKey: .applyCustomBiliIcons),
+            enableAutoAdaptation: try container.decode(Bool.self, forKey: .enableAutoAdaptation),
+            outputBundleID: try container.decodeIfPresent(String.self, forKey: .outputBundleID),
+            sideloadlyCompatibility: try container.decodeIfPresent(Bool.self, forKey: .sideloadlyCompatibility) ?? false
+        )
     }
 }

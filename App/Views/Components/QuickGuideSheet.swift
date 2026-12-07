@@ -91,7 +91,13 @@ struct QuickGuideSheet: View {
 
                         faqRow(
                             question: "B 服安装包和官服可以同时装在手机上吗？",
-                            answer: "取决于你使用的安装工具是否修改了应用包名（Bundle ID）。开启「B 服图标」后，即使共存也能在桌面一眼区分。"
+                            answer: "可以。默认「保留原包名」方便旧版 B 服直接覆盖更新；如需与 App Store 官服共存，在首页「打包设置」中把「应用包名」切为「与官服共存」（com.hypergryph.arknights.bili）或「手动填写」即可，搭配「B 服图标」在桌面一眼区分。"
+                        )
+                        Divider().padding(.leading, 18)
+
+                        faqRow(
+                            question: "用 Sideloadly 签名安装后无图标或打不开怎么办？",
+                            answer: "Sideloadly v0.80 在特定 Info.plist 对象数边界下可能导致应用无法打开。请在选择 IPA 前打开首页「打包设置」中的「Sideloadly 兼容」，再签名安装新导出的 -sideloadly-unsigned.ipa。"
                         )
                         Divider().padding(.leading, 18)
 

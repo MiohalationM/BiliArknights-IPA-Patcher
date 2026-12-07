@@ -46,11 +46,16 @@ struct ContentView: View {
                             builtInKit: viewModel.builtInKit,
                             builtInKitError: viewModel.builtInKitCheckError,
                             isCheckingKit: viewModel.isCheckingBuiltInKit,
+                            canStartPatch: viewModel.canStartPatch,
                             onSelectIPA: { viewModel.openFileImporter() }
                         )
 
                         PatchOptionsCard(
-                            applyCustomBiliIcons: $viewModel.applyCustomBiliIcons
+                            applyCustomBiliIcons: $viewModel.applyCustomBiliIcons,
+                            outputBundleIDMode: $viewModel.outputBundleIDMode,
+                            customOutputBundleID: $viewModel.customOutputBundleID,
+                            sideloadlyCompatibility: $viewModel.sideloadlyCompatibility,
+                            isBundleIDValid: viewModel.canStartPatch
                         )
 
                         StorageStatusCard(
@@ -129,6 +134,7 @@ struct ContentView: View {
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
             }
+            .scrollDismissesKeyboard(.interactively)
             .background(AppBackgroundView())
             .navigationTitle("方舟补丁工具")
             .navigationBarTitleDisplayMode(.large)

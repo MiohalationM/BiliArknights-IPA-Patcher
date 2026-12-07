@@ -109,6 +109,7 @@ struct ExportReadyCard: View {
             DisclosureGroup("查看打包详情", isExpanded: $showTechnicalSummary) {
                 VStack(spacing: 8) {
                     metricRow("输出文件名", value: result.suggestedExportFilename, monospaced: true)
+                    metricRow("输出包名", value: result.outputBundleID, monospaced: true)
                     metricRow("完整版本", value: "\(result.hostProfile.version) (Build \(result.hostProfile.build))", monospaced: true)
                     metricRow("适配方式", value: result.adaptationMode.detailTitle)
                     metricRow("补丁版本", value: result.revision, monospaced: true)

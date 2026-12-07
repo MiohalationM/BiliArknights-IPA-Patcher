@@ -20,6 +20,7 @@ public enum PatchError: Error, LocalizedError, Sendable {
     case invalidCustomProfile(String)
     case autoResolutionFailed(String)
     case invalidPatchedMetadata(String)
+    case invalidOutputBundleID
     case encryptedOutputBinary(String)
     case outputVerificationFailed(String)
     case insufficientDiskSpace(requiredBytes: UInt64, availableBytes: UInt64)
@@ -56,6 +57,8 @@ public enum PatchError: Error, LocalizedError, Sendable {
             return "新版本自动适配未通过"
         case .invalidPatchedMetadata, .encryptedOutputBinary:
             return "补丁元数据校验失败"
+        case .invalidOutputBundleID:
+            return "应用包名格式有误"
         case .outputVerificationFailed:
             return "输出复核未通过"
         case .insufficientDiskSpace:
@@ -110,6 +113,8 @@ public enum PatchError: Error, LocalizedError, Sendable {
             return "本机自动定位 IL2CPP 偏移失败：\(detail)"
         case .invalidPatchedMetadata(let detail):
             return "补丁应用后的 Info.plist 校验失败：\(detail)"
+        case .invalidOutputBundleID:
+            return "请输入类似 com.example.arknights.bili 的包名，只能使用英文字母、数字、连字符和英文句点。"
         case .encryptedOutputBinary(let path):
             return "输出二进制仍带加密标记：\(path)"
         case .outputVerificationFailed(let detail):

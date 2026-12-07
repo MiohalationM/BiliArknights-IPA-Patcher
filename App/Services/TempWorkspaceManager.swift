@@ -165,6 +165,7 @@ enum TempWorkspaceManager {
                 durationSeconds: result.durationSeconds,
                 adaptationMode: result.adaptationMode,
                 appliedCustomBiliIcons: result.appliedCustomBiliIcons,
+                outputBundleID: result.outputBundleID,
                 profileDisplayName: result.profileDisplayName,
                 generatedRuntimeProfile: result.generatedRuntimeProfile
             )
@@ -252,6 +253,7 @@ enum TempWorkspaceManager {
                 durationSeconds: decoded.result.durationSeconds,
                 adaptationMode: decoded.result.adaptationMode,
                 appliedCustomBiliIcons: decoded.result.appliedCustomBiliIcons,
+                outputBundleID: decoded.result.outputBundleID,
                 profileDisplayName: decoded.result.profileDisplayName,
                 generatedRuntimeProfile: decoded.result.generatedRuntimeProfile
             )

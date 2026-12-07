@@ -8,9 +8,26 @@ enum SystemExportResult: Sendable {
     case failed(String)
 }
 
+enum OutputBundleIDMode: String, CaseIterable {
+    case original
+    case coexist
+    case custom
+
+    var title: String {
+        switch self {
+        case .original: "保留原包名"
+        case .coexist: "与官服共存"
+        case .custom: "手动填写"
+        }
+    }
+}
+
 @MainActor
 final class PatchPipelineViewModel: ObservableObject {
     private static let iconPrefKey = "ArknightsPatcher.applyCustomBiliIcons"
+    private static let bundleIDModeKey = "ArknightsPatcher.outputBundleIDMode"
+    private static let customBundleIDKey = "ArknightsPatcher.customOutputBundleID"
+    private static let sideloadlyCompatibilityKey = "ArknightsPatcher.sideloadlyCompatibility"
 
     @Published var state: PatchSessionState = .idle
 
@@ -19,10 +36,43 @@ final class PatchPipelineViewModel: ObservableObject {
         didSet { UserDefaults.standard.set(applyCustomBiliIcons, forKey: Self.iconPrefKey) }
     }
 
+    @Published var outputBundleIDMode: OutputBundleIDMode {
+        didSet {
+            UserDefaults.standard.set(outputBundleIDMode.rawValue, forKey: Self.bundleIDModeKey)
+            clearInvalidBundleIDNoticeIfResolved()
+        }
+    }
+
+    @Published var customOutputBundleID: String {
+        didSet {
+            UserDefaults.standard.set(customOutputBundleID, forKey: Self.customBundleIDKey)
+            clearInvalidBundleIDNoticeIfResolved()
+        }
+    }
+
+    @Published var sideloadlyCompatibility: Bool {
+        didSet { UserDefaults.standard.set(sideloadlyCompatibility, forKey: Self.sideloadlyCompatibilityKey) }
+    }
+
+    var canStartPatch: Bool {
+        outputBundleIDMode != .custom || PatchOptions.isValidOutputBundleID(trimmedCustomBundleID)
+    }
+
+    private var trimmedCustomBundleID: String {
+        customOutputBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     var currentPatchOptions: PatchOptions {
-        PatchOptions(
+        let outputBundleID: String?
+        switch outputBundleIDMode {
+        case .coexist: outputBundleID = PatchOptions.coexistenceBundleID
+        case .original: outputBundleID = nil
+        case .custom: outputBundleID = trimmedCustomBundleID
+        }
+        return PatchOptions(
             applyCustomBiliIcons: applyCustomBiliIcons,
-            enableAutoAdaptation: true
+            outputBundleID: outputBundleID,
+            sideloadlyCompatibility: sideloadlyCompatibility
         )
     }
 
@@ -40,6 +90,7 @@ final class PatchPipelineViewModel: ObservableObject {
 
     private let documentPickerPresenter = SystemDocumentPickerPresenter()
     private var hasPerformedStartup: Bool = false
+    private var isShowingInvalidBundleIDNotice: Bool = false
     private var startupCleanupTask: Task<Void, Never>?
     private var activeTask: Task<Void, Never>?
     private var currentTransientDirectory: URL?
@@ -48,6 +99,10 @@ final class PatchPipelineViewModel: ObservableObject {
 
     init() {
         let defaults = UserDefaults.standard
+        self.outputBundleIDMode = defaults.string(forKey: Self.bundleIDModeKey)
+            .flatMap(OutputBundleIDMode.init(rawValue:)) ?? .original
+        self.customOutputBundleID = defaults.string(forKey: Self.customBundleIDKey) ?? ""
+        self.sideloadlyCompatibility = defaults.bool(forKey: Self.sideloadlyCompatibilityKey)
         if defaults.object(forKey: Self.iconPrefKey) != nil {
             self.applyCustomBiliIcons = defaults.bool(forKey: Self.iconPrefKey)
         } else {
@@ -135,9 +190,10 @@ final class PatchPipelineViewModel: ObservableObject {
     }
 
     func openFileImporter() {
-        guard !state.isProcessing else { return }
+        guard !state.isProcessing, canStartPatch else { return }
         storageNotice = nil
         incomingBusyNotice = nil
+        isShowingInvalidBundleIDNotice = false
         documentPickerPresenter.presentImporter(
             onPick: { [weak self] url in
                 self?.startProcessing(sourceURL: url)
@@ -158,26 +214,47 @@ final class PatchPipelineViewModel: ObservableObject {
     func handleIncomingOpenURL(_ url: URL) {
         if state.isProcessing {
             TempWorkspaceManager.cleanupImportedInboxCopyIfNeeded(url)
+            isShowingInvalidBundleIDNotice = false
             incomingBusyNotice = "当前正在处理任务，已忽略外部打开的「\(url.lastPathComponent)」，请等待完成后重试。"
             refreshCacheSize()
             return
         }
         incomingBusyNotice = nil
+        isShowingInvalidBundleIDNotice = false
         storageNotice = nil
         startProcessing(sourceURL: url)
     }
 
     func dismissIncomingBusyNotice() {
         incomingBusyNotice = nil
+        isShowingInvalidBundleIDNotice = false
+    }
+
+    private func clearInvalidBundleIDNoticeIfResolved() {
+        guard canStartPatch, isShowingInvalidBundleIDNotice else { return }
+        incomingBusyNotice = nil
+        isShowingInvalidBundleIDNotice = false
     }
 
     func startProcessing(sourceURL: URL) {
+        guard canStartPatch else {
+            TempWorkspaceManager.cleanupImportedInboxCopyIfNeeded(sourceURL)
+            isShowingInvalidBundleIDNotice = true
+            if state == .idle {
+                incomingBusyNotice = PatchError.invalidOutputBundleID.errorDescription
+            } else {
+                incomingBusyNotice = "已忽略外部打开的「\(sourceURL.lastPathComponent)」，请先返回首页修正「打包设置」中的应用包名。"
+            }
+            refreshCacheSize()
+            return
+        }
         activeTask?.cancel()
         TempWorkspaceManager.removeSessionDirectory(currentTransientDirectory)
         currentTransientDirectory = nil
         activeSourceURL = sourceURL
         storageNotice = nil
         incomingBusyNotice = nil
+        isShowingInvalidBundleIDNotice = false
 
         let fileName = sourceURL.lastPathComponent
         if sourceURL.pathExtension.lowercased() != "ipa" {

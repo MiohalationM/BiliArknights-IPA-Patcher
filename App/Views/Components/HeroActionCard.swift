@@ -5,6 +5,7 @@ struct HeroActionCard: View {
     let builtInKit: VerifiedPatchKit?
     let builtInKitError: String?
     let isCheckingKit: Bool
+    let canStartPatch: Bool
     let onSelectIPA: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -75,7 +76,7 @@ struct HeroActionCard: View {
                 }
             }
             .buttonStyle(AppPrimaryButtonStyle())
-            .disabled(builtInKitError != nil)
+            .disabled(builtInKitError != nil || !canStartPatch)
 
             // 3-step beginner journey indicator
             HStack(spacing: 4) {

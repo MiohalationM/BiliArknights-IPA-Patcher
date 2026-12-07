@@ -63,6 +63,7 @@ final class PatchApplicatorTests: XCTestCase {
         let resultJSON = try JSONEncoder().encode(result)
         var legacyRecord = try XCTUnwrap(JSONSerialization.jsonObject(with: resultJSON) as? [String: Any])
         XCTAssertNil(legacyRecord["outputSHA256"])
+        legacyRecord.removeValue(forKey: "outputBundleID")
         legacyRecord["outputSHA256"] = try FileHasher.sha256Hex(of: result.outputURL)
         let legacyJSON = try JSONSerialization.data(withJSONObject: legacyRecord)
         XCTAssertEqual(try JSONDecoder().decode(PatchExecutionResult.self, from: legacyJSON), result)
@@ -92,6 +93,7 @@ final class PatchApplicatorTests: XCTestCase {
         let plist = try XCTUnwrap(plistObj as? [String: Any])
         XCTAssertEqual(plist["ABPackagingRevision"] as? String, kitCtx.runtimeProfile.revision)
         XCTAssertEqual(plist["CFBundleShortVersionString"] as? String, "2.8.01")
+        XCTAssertEqual(plist["CFBundleIdentifier"] as? String, manifest.bundleID)
         let u8 = try XCTUnwrap(plist["U8SDK"] as? [String: Any])
         XCTAssertEqual(u8["Channel"] as? Int, 2)
         XCTAssertEqual(u8["World"] as? Int, 2)
@@ -118,6 +120,226 @@ final class PatchApplicatorTests: XCTestCase {
             let pyReader = try Zip64Reader(url: pyOutIPA)
             let unityPath = "Payload/Arknights.app/Frameworks/UnityFramework.framework/UnityFramework"
             XCTAssertEqual(try swiftReader.readData(named: unityPath), try pyReader.readData(named: unityPath))
+        }
+    }
+
+    func testExportMetadataOptionsAreIndependentOfHostMatchingAndIconChoice() throws {
+        let kit = try SyntheticIPABuilder.createSyntheticKitEngine(in: tempDir)
+        let engine = kit.engine
+        let input = tempDir.appendingPathComponent("input.ipa")
+        var inputOptions = SyntheticIPABuilder.Configuration()
+        inputOptions.includeEmbeddedExtension = true
+        try SyntheticIPABuilder.createSyntheticIPA(at: input, manifest: kit.manifest, config: inputOptions)
+        let host = try engine.inspectHost(at: input)
+        let match = try engine.matchCompatibility(
+            for: host,
+            verifiedKits: engine.verifyConfiguredKits(),
+            customProfiles: [kit.runtimeProfile],
+            sourceIPAURL: input
+        )
+        guard case .matched(let config) = match else {
+            return XCTFail("Synthetic IPA should match the official host Bundle ID")
+        }
+        let output = tempDir.appendingPathComponent("output", isDirectory: true)
+        var filenames = Set<String>()
+        for (bundleID, compatibilityEnabled) in [
+            (kit.manifest.bundleID, false),
+            (PatchOptions.coexistenceBundleID, true),
+            ("net.example.arknights-bili", true)
+        ] {
+            let result = try engine.applyPatch(
+                configuration: config,
+                sourceIPAURL: input,
+                workingDirectory: output,
+                options: PatchOptions(
+                    applyCustomBiliIcons: false,
+                    outputBundleID: bundleID,
+                    sideloadlyCompatibility: compatibilityEnabled
+                )
+            )
+            let reader = try Zip64Reader(url: result.outputURL)
+            let plistData = try reader.readData(named: kit.manifest.appRoot + "Info.plist")
+            let plist = try PropertyListSerialization.propertyList(from: plistData, options: [], format: nil)
+            let metadata = try XCTUnwrap(plist as? [String: Any])
+            XCTAssertEqual(metadata["CFBundleIdentifier"] as? String, bundleID)
+            XCTAssertEqual(metadata[SideloadlyPlistCompatibility.metadataKey] != nil, compatibilityEnabled)
+            XCTAssertEqual(result.suggestedExportFilename.contains("-sideloadly-"), compatibilityEnabled)
+            XCTAssertTrue(filenames.insert(result.suggestedExportFilename).inserted)
+            let extensionPath = kit.manifest.appRoot + "PlugIns/Example.appex/Info.plist"
+            let extensionData = try reader.readData(named: extensionPath)
+            let extensionInfo = try PropertyListSerialization.propertyList(from: extensionData, options: [], format: nil)
+            XCTAssertEqual((extensionInfo as? [String: Any])?["CFBundleIdentifier"] as? String, bundleID + ".example")
+            let frameworkPath = kit.manifest.appRoot + "Frameworks/UnityFramework.framework/Info.plist"
+            XCTAssertEqual(try reader.readData(named: frameworkPath), try Zip64Reader(url: input).readData(named: frameworkPath))
+            XCTAssertEqual(result.hostProfile.bundleID, kit.manifest.bundleID)
+            XCTAssertEqual(result.outputBundleID, bundleID)
+            XCTAssertFalse(result.appliedCustomBiliIcons)
+            XCTAssertEqual(try JSONDecoder().decode(
+                PatchExecutionResult.self, from: JSONEncoder().encode(result)
+            ).outputBundleID, bundleID)
+        }
+
+        let invalidOutput = tempDir.appendingPathComponent("invalid-output")
+        XCTAssertThrowsError(try engine.applyPatch(
+            configuration: config,
+            sourceIPAURL: input,
+            workingDirectory: invalidOutput,
+            options: PatchOptions(outputBundleID: "net.example..游戏")
+        )) { error in
+            guard case PatchError.invalidOutputBundleID = error else {
+                return XCTFail("Unexpected error: \(error)")
+            }
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: invalidOutput.path))
+        let legacyOptions = Data(#"{"applyCustomBiliIcons":true,"enableAutoAdaptation":true}"#.utf8)
+        XCTAssertEqual(try JSONDecoder().decode(PatchOptions.self, from: legacyOptions), .default)
+    }
+
+    func testSideloadlyCompatibilityAvoids254And256ObjectBoundaries() throws {
+        let bundleID = "com.test.game"
+        let signedID = bundleID + ".TEAM"
+        for count in [252, 253, 254, 255, 256, 257] {
+            // Root, array, two keys, original and signed IDs, and the signer's added key.
+            let unsigned: [String: Any] = [
+                "CFBundleIdentifier": bundleID,
+                "Fixture": (0..<(count - 7)).map { "fixture-\($0)" }
+            ]
+            var signed = unsigned
+            signed["ALTBundleIdentifier"] = bundleID
+            signed["CFBundleIdentifier"] = signedID
+            XCTAssertEqual(SideloadlyPlistCompatibility.objectCount(in: signed), count)
+
+            var oldWorkaround = signed
+            oldWorkaround[SideloadlyPlistCompatibility.metadataKey] = "old-marker"
+            XCTAssertEqual(SideloadlyPlistCompatibility.objectCount(in: oldWorkaround), count + 2)
+
+            var compatible = unsigned
+            SideloadlyPlistCompatibility.addMetadata(to: &compatible, bundleID: bundleID)
+            XCTAssertNotEqual(SideloadlyPlistCompatibility.objectCount(in: compatible), 256)
+            var signedWithoutAlternateID = compatible
+            signedWithoutAlternateID["CFBundleIdentifier"] = signedID
+            XCTAssertNotEqual(SideloadlyPlistCompatibility.objectCount(in: signedWithoutAlternateID), 256)
+            compatible["ALTBundleIdentifier"] = bundleID
+            XCTAssertNotEqual(SideloadlyPlistCompatibility.objectCount(in: compatible), 256)
+            compatible["CFBundleIdentifier"] = signedID
+            let signedCount = SideloadlyPlistCompatibility.objectCount(in: compatible)
+            XCTAssertNotEqual(signedCount, 256, "Signer input had \(count) objects")
+            if count == 254 || count == 256 {
+                XCTAssertGreaterThan(signedCount, 256)
+            }
+            let data = try PropertyListSerialization.data(fromPropertyList: compatible, format: .binary, options: 0)
+            let decoded = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
+            XCTAssertEqual((decoded as? [String: Any])?["CFBundleIdentifier"] as? String, signedID)
+        }
+    }
+
+    func testExportFilenameDistinguishesLongBundleIDsWithTheSamePrefix() {
+        let sharedPrefix = "com.example." + String(repeating: "a", count: 90)
+        let first = PatchApplicator.makeSafeExportFilename(
+            version: "2.8.01", build: "84", applyCustomBiliIcons: true, replacementBundleID: sharedPrefix + ".first"
+        )
+        let second = PatchApplicator.makeSafeExportFilename(
+            version: "2.8.01", build: "84", applyCustomBiliIcons: true, replacementBundleID: sharedPrefix + ".second"
+        )
+        XCTAssertNotEqual(first, second)
+        XCTAssertLessThan(first.utf8.count, 256)
+        XCTAssertLessThan(second.utf8.count, 256)
+    }
+
+    func testOutputBundleIDValidationEdgeCases() {
+        XCTAssertTrue(PatchOptions.isValidOutputBundleID("com.hypergryph.arknights.bili"))
+        XCTAssertTrue(PatchOptions.isValidOutputBundleID("net.example.my-app2"))
+        XCTAssertTrue(PatchOptions.isValidOutputBundleID("a.b"))
+
+        for invalid in [
+            "",
+            "arknights",
+            ".com.example",
+            "com.example.",
+            "com..example",
+            "com.-example.app",
+            "com.example.my_app",
+            "com.example.app\n",
+            " com.example.app",
+            "com.example.中文"
+        ] {
+            XCTAssertFalse(PatchOptions.isValidOutputBundleID(invalid), "Expected invalid: \(invalid.debugDescription)")
+        }
+    }
+
+    func testRewriteEmbeddedBundleIDsHandlesWatchKeysCaseInsensitivelyAndSkipsUnrelated() throws {
+        let originalID = "com.hypergryph.arknights"
+        let outputID = "com.hypergryph.arknights.bili"
+
+        let watchExtensionPlist: [String: Any] = [
+            "CFBundleIdentifier": "COM.HYPERGRYPH.ARKNIGHTS.WatchKitApp.WatchKitExtension",
+            "WKCompanionAppBundleIdentifier": "COM.HYPERGRYPH.ARKNIGHTS",
+            "WKAppBundleIdentifier": "com.hypergryph.arknights.WatchKitApp",
+            "NSExtension": [
+                "NSExtensionAttributes": [
+                    "WKAppBundleIdentifier": "com.hypergryph.arknights.WatchKitApp"
+                ]
+            ]
+        ]
+        let watchData = try PropertyListSerialization.data(fromPropertyList: watchExtensionPlist, format: .xml, options: 0)
+        let rewrittenData = try XCTUnwrap(
+            HostInfoPlistPatcher.rewriteEmbeddedBundleIDs(
+                in: watchData,
+                originalBundleID: originalID,
+                outputBundleID: outputID
+            )
+        )
+        let rewritten = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: rewrittenData, options: [], format: nil) as? [String: Any]
+        )
+        XCTAssertEqual(rewritten["CFBundleIdentifier"] as? String, outputID + ".WatchKitApp.WatchKitExtension")
+        XCTAssertEqual(rewritten["WKCompanionAppBundleIdentifier"] as? String, outputID)
+        XCTAssertEqual(rewritten["WKAppBundleIdentifier"] as? String, outputID + ".WatchKitApp")
+        let extAttrs = (rewritten["NSExtension"] as? [String: Any])?["NSExtensionAttributes"] as? [String: Any]
+        XCTAssertEqual(extAttrs?["WKAppBundleIdentifier"] as? String, outputID + ".WatchKitApp")
+
+        let unrelatedPlist: [String: Any] = [
+            "CFBundleIdentifier": "com.thirdparty.extension",
+            "WKCompanionAppBundleIdentifier": "com.hypergryph.arknights.otherprefix"
+        ]
+        let unrelatedData = try PropertyListSerialization.data(fromPropertyList: unrelatedPlist, format: .xml, options: 0)
+        let partialRewrite = try XCTUnwrap(
+            HostInfoPlistPatcher.rewriteEmbeddedBundleIDs(
+                in: unrelatedData,
+                originalBundleID: originalID,
+                outputBundleID: outputID
+            )
+        )
+        let partialDict = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: partialRewrite, options: [], format: nil) as? [String: Any]
+        )
+        XCTAssertEqual(partialDict["CFBundleIdentifier"] as? String, "com.thirdparty.extension")
+        XCTAssertEqual(partialDict["WKCompanionAppBundleIdentifier"] as? String, outputID + ".otherprefix")
+
+        let completelyUnrelated: [String: Any] = [
+            "CFBundleIdentifier": "com.thirdparty.extension"
+        ]
+        let completelyUnrelatedData = try PropertyListSerialization.data(
+            fromPropertyList: completelyUnrelated, format: .xml, options: 0
+        )
+        XCTAssertNil(
+            try HostInfoPlistPatcher.rewriteEmbeddedBundleIDs(
+                in: completelyUnrelatedData,
+                originalBundleID: originalID,
+                outputBundleID: outputID
+            )
+        )
+
+        XCTAssertThrowsError(
+            try HostInfoPlistPatcher.rewriteEmbeddedBundleIDs(
+                in: Data("not a valid plist".utf8),
+                originalBundleID: originalID,
+                outputBundleID: outputID
+            )
+        ) { error in
+            guard case PatchError.invalidPatchedMetadata = error else {
+                return XCTFail("Expected PatchError.invalidPatchedMetadata, got \(error)")
+            }
         }
     }
 

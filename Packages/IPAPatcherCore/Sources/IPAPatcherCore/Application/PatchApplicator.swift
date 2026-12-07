@@ -44,12 +44,24 @@ public struct PatchApplicator: Sendable {
     public static func makeSafeExportFilename(
         version: String,
         build: String,
-        applyCustomBiliIcons: Bool
+        applyCustomBiliIcons: Bool,
+        sideloadlyCompatibility: Bool = false,
+        replacementBundleID: String? = nil
     ) -> String {
         let safeVer = sanitizeFilenameToken(version, fallback: "unknown")
         let safeBuild = sanitizeFilenameToken(build, fallback: "0")
         let iconTag = applyCustomBiliIcons ? "" : "-origicon"
-        let candidate = "Arknights-\(safeVer)-b\(safeBuild)-bili\(iconTag)-unsigned.ipa"
+        let signerTag = sideloadlyCompatibility ? "-sideloadly" : ""
+        let bundleTag = replacementBundleID.map { bundleID in
+            let normalizedID = bundleID.lowercased()
+            if PatchOptions.isValidOutputBundleID(normalizedID), normalizedID.utf8.count <= 80 {
+                return "-\(normalizedID)"
+            }
+            let prefix = sanitizeFilenameToken(normalizedID, fallback: "bundle")
+            let digest = SHA256.hash(data: Data(normalizedID.utf8)).hexString.prefix(12)
+            return "-\(prefix)-\(digest)"
+        } ?? ""
+        let candidate = "Arknights-\(safeVer)-b\(safeBuild)\(bundleTag)-bili\(iconTag)\(signerTag)-unsigned.ipa"
         // Extra defense: enforce single path component.
         assert(!candidate.contains("/") && !candidate.contains("\\") && !candidate.contains(".."))
         return candidate
@@ -67,6 +79,9 @@ public struct PatchApplicator: Sendable {
     ) throws -> PatchExecutionResult {
         let startTime = Date()
         try Task.checkCancellation()
+        if let outputBundleID = options.outputBundleID, !PatchOptions.isValidOutputBundleID(outputBundleID) {
+            throw PatchError.invalidOutputBundleID
+        }
 
         // Step A: Reuse pre-verified kit overlay when supplied by the same pipeline invocation,
         // avoiding redundant decompression & SHA-256 hashing of all 200+ payload entries.
@@ -285,7 +300,7 @@ public struct PatchApplicator: Sendable {
             PatchProgress(
                 stage: .preflightValidating,
                 fractionCompleted: 0.80,
-                detailMessage: "正在更新游戏配置与桌面图标信息…"
+                detailMessage: "正在更新游戏配置、包名与桌面图标…"
             )
         )
         let effectiveRevision = configuration.effectiveRevision
@@ -310,10 +325,42 @@ public struct PatchApplicator: Sendable {
             throw PatchError.invalidPatchedMetadata("缺少补丁后的 \(patchedInfoPath)")
         }
         let patchedPlistObj = try PropertyListSerialization.propertyList(from: patchedInfoData, options: [], format: nil)
-        guard let patchedInfo = patchedPlistObj as? [String: Any],
+        guard var patchedInfo = patchedPlistObj as? [String: Any],
               (patchedInfo["CFBundleIdentifier"] as? String) == manifest.bundleID,
               patchedInfo["ABPackagingRevision"] != nil else {
             throw PatchError.invalidPatchedMetadata("补丁后 Info.plist 缺少 ABPackagingRevision 或包名不匹配")
+        }
+        let outputBundleID = options.outputBundleID ?? manifest.bundleID
+        let changesBundleID = outputBundleID != manifest.bundleID
+        if changesBundleID {
+            patchedInfo["CFBundleIdentifier"] = outputBundleID
+            for path in sourceReader.entryNames where path.hasPrefix(manifest.appRoot) && path != patchedInfoPath && !Self.shouldStripEntry(path) {
+                guard path.hasSuffix(".appex/Info.plist") || path.hasSuffix(".app/Info.plist") else { continue }
+                try Task.checkCancellation()
+                let nestedData: Data
+                do {
+                    nestedData = try overlay[path] ?? sourceReader.readData(named: path)
+                } catch let zipError as ZipError {
+                    throw PatchError.zipFailure(zipError)
+                }
+                if let rewritten = try HostInfoPlistPatcher.rewriteEmbeddedBundleIDs(
+                    in: nestedData, originalBundleID: manifest.bundleID, outputBundleID: outputBundleID
+                ) {
+                    overlay[path] = rewritten
+                }
+            }
+        }
+        if options.sideloadlyCompatibility {
+            SideloadlyPlistCompatibility.addMetadata(to: &patchedInfo, bundleID: outputBundleID)
+        }
+        if changesBundleID || options.sideloadlyCompatibility {
+            do {
+                overlay[patchedInfoPath] = try PropertyListSerialization.data(
+                    fromPropertyList: patchedInfo, format: .binary, options: 0
+                )
+            } catch {
+                throw PatchError.invalidPatchedMetadata("序列化补丁后 Info.plist 失败：\(error.localizedDescription)")
+            }
         }
 
         for (path, raw) in overlay where hostModifiedPaths.contains(path) || path.hasSuffix(".dylib") {
@@ -336,7 +383,9 @@ public struct PatchApplicator: Sendable {
         let suggestedFilename = Self.makeSafeExportFilename(
             version: freshHostProfile.version,
             build: freshHostProfile.build,
-            applyCustomBiliIcons: options.applyCustomBiliIcons
+            applyCustomBiliIcons: options.applyCustomBiliIcons,
+            sideloadlyCompatibility: options.sideloadlyCompatibility,
+            replacementBundleID: changesBundleID ? outputBundleID : nil
         )
         let finalURL = workingDirectory.appendingPathComponent(suggestedFilename, isDirectory: false)
         guard finalURL.deletingLastPathComponent().standardizedFileURL == workingDirectory.standardizedFileURL else {
@@ -626,6 +675,7 @@ public struct PatchApplicator: Sendable {
                 durationSeconds: Date().timeIntervalSince(startTime),
                 adaptationMode: configuration.adaptationMode,
                 appliedCustomBiliIcons: options.applyCustomBiliIcons,
+                outputBundleID: outputBundleID,
                 profileDisplayName: configuration.runtimeOffsetProfile?.name,
                 generatedRuntimeProfile: configuration.adaptationMode == .autoResolved ? configuration.runtimeOffsetProfile : nil
             )

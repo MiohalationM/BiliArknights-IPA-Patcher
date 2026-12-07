@@ -7,6 +7,59 @@ public enum HostInfoPlistPatcher {
     public static let requiredQuerySchemes = ["bilibili", "bilibili.following"]
     public static let defaultTrackingUsage = "B站游戏SDK请求使用设备广告标识符进行广告归因与效果统计。你可以选择不允许跟踪。"
 
+    static func rewriteEmbeddedBundleIDs(
+        in plistData: Data,
+        originalBundleID: String,
+        outputBundleID: String
+    ) throws -> Data? {
+        let value: Any
+        do {
+            value = try PropertyListSerialization.propertyList(from: plistData, options: [], format: nil)
+        } catch {
+            throw PatchError.invalidPatchedMetadata("解析嵌套应用或扩展 Info.plist 失败：\(error.localizedDescription)")
+        }
+        guard var plist = value as? [String: Any] else {
+            throw PatchError.invalidPatchedMetadata("嵌套应用或扩展的 Info.plist 顶层不是字典")
+        }
+
+        func replacement(for value: Any?) -> String? {
+            guard let identifier = value as? String else { return nil }
+            if identifier.caseInsensitiveCompare(originalBundleID) == .orderedSame {
+                return outputBundleID
+            }
+            guard let prefixRange = identifier.range(
+                of: originalBundleID + ".",
+                options: [.anchored, .caseInsensitive]
+            ) else {
+                return nil
+            }
+            return outputBundleID + "." + identifier[prefixRange.upperBound...]
+        }
+
+        var changed = false
+        for key in ["CFBundleIdentifier", "WKCompanionAppBundleIdentifier", "WKAppBundleIdentifier"] {
+            if let identifier = replacement(for: plist[key]) {
+                plist[key] = identifier
+                changed = true
+            }
+        }
+        if var extensionInfo = plist["NSExtension"] as? [String: Any],
+           var attributes = extensionInfo["NSExtensionAttributes"] as? [String: Any],
+           let watchAppID = replacement(for: attributes["WKAppBundleIdentifier"]) {
+            attributes["WKAppBundleIdentifier"] = watchAppID
+            extensionInfo["NSExtensionAttributes"] = attributes
+            plist["NSExtension"] = extensionInfo
+            changed = true
+        }
+
+        guard changed else { return nil }
+        do {
+            return try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
+        } catch {
+            throw PatchError.invalidPatchedMetadata("序列化嵌套应用或扩展 Info.plist 失败：\(error.localizedDescription)")
+        }
+    }
+
     public static func patch(
         hostInfoPlistData: Data,
         revision: String,
