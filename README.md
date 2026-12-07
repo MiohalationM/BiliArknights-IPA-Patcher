@@ -6,7 +6,7 @@
 
   <p>
     <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">
-      <img src="https://img.shields.io/badge/Release-v1.2.2%20(Build%2020)-0369a1?style=flat-square" alt="Release v1.2.2" />
+      <img src="https://img.shields.io/badge/Release-v1.2.3%20(Build%2021)-0369a1?style=flat-square" alt="Release v1.2.3" />
     </a>
     <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-16.0%2B-0284c7?style=flat-square" alt="iOS 16.0+" />
     <img src="https://img.shields.io/badge/Arknights-2.8.01%2B%20%E8%87%AA%E5%8A%A8%E9%80%82%E9%85%8D-0f766e?style=flat-square" alt="Arknights 2.8.01+ 自动适配" />
@@ -20,7 +20,7 @@
 
   <p>
     <a href="https://miohalationm.github.io/BiliArknights-IPA-Patcher/"><strong>项目主页</strong></a> ·
-    <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest"><strong>下载最新 IPA (v1.2.2)</strong></a> ·
+    <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest"><strong>下载最新 IPA (v1.2.3)</strong></a> ·
     <a href="docs/PROFILE_FORMAT.md">配置结构说明</a> ·
     <a href="https://github.com/lazhire/Arknights-Bilibili-for-IOS">参考项目</a>
   </p>
@@ -70,11 +70,11 @@
 
 ---
 
-## v1.2.2 更新亮点
+## v1.2.3 更新亮点
 
-- App 与核心自研源码自本版本起采用 [MPL-2.0](LICENSE)。
-- 底部「GitHub 项目与更新」卡片会在 App 前台空闲时检查新版，并链接到对应发布页。打包流程仍全程离线。
-- 沿用通用自动适配与 r7 桥接底座。
+- **支持打包时修改应用包名**：首页「打包设置」新增「应用包名」选项，默认保留原包名（方便老用户直接覆盖更新）；需要与 App Store 官服共存时，可切换为「与官服共存」（`com.hypergryph.arknights.bili`）或「手动填写」自定义包名，主包及嵌套扩展包名会自动同步修改。
+- **新增「Sideloadly 兼容」开关（尝试解决）**：针对 Sideloadly v0.80 签名后偶发无图标、打不开的问题尝试做了兼容处理（默认关闭）；遇到该问题时打开开关重新导出 `-sideloadly-unsigned.ipa` 即可。
+- **细节与体验优化**：打包详情新增「输出包名」展示，更新 App 内使用指南，命令行工具同步支持 `--bundle-id` 与 `--sideloadly-compatibility`。
 
 ---
 
