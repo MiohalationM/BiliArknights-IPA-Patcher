@@ -2,7 +2,7 @@
   <img src="docs/assets/app-icon.png" alt="明日方舟 B 服 iOS 补丁工具图标" width="108" height="108" />
   <h1>明日方舟 B 服 iOS 补丁工具</h1>
   <p><strong>BiliArknights IPA Patcher</strong></p>
-  <p>在 iPhone / iPad 上直接给《明日方舟》官服<strong>砸壳 IPA</strong> 打上 B 服（哔哩哔哩）登录补丁，全程离线、十几秒生成待签名安装包。</p>
+  <p>在 iPhone / iPad 上离线给《明日方舟》官服<strong>砸壳 IPA</strong> 打上 B 服登录补丁：十几秒出包、内置完整官方 B 站 SDK、支持官 B 双开共存，装好后独立运行、点开即玩。</p>
 
   <p>
     <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">
@@ -28,6 +28,14 @@
 
 ---
 
+> [!TIP]
+> **没有 TrollStore（巨魔商店）也没有长期签名证书，不想折腾砸壳 IPA 和 7 天自签续签？**
+> 推荐直接看看社区的免重签方案：[**Naptila/arknights-ios-bilibili**](https://github.com/Naptila/arknights-ios-bilibili)（搭配 App Store 原版客户端与 Quantumult X / Shadowrocket / Loon / ProxyPin 使用，上手更轻量）。
+>
+> 本工具面向已有 **TrollStore / 长期签名证书**、希望**官服与 B 服双开共存**，或偏好装好后**离线独立运行**的玩家。
+
+---
+
 ## 实机效果预览
 
 <div align="center">
@@ -44,16 +52,14 @@
 
 ---
 
-## 核心特性
+## 核心优势
 
-- **广泛系统兼容**：支持 **iOS / iPadOS 16.0 及以上**，原生适配 iPhone 与 iPad 横竖屏，兼容 TrollStore（巨魔商店）及 AltStore / SideStore / Sideloadly 等主流自签工具。
-- **本机离线打包**：打包不联网、不上传文件，也不会改动原来的 IPA。App 在前台独立向 GitHub Releases 检查工具更新。
-- **流式高速出包**：仅重写发生变动的条目并做全包 CRC32 复核，iPhone 真机实测 2.84 GB 砸壳包「打包 + 完整性复核」总耗时约 **12.5 秒**（因机型与存储速度而异）。
-- **融入游戏风格的切服交互**：右上角暗色按钮搭配自绘下拉菜单，支持启动页提前选服，弹出登录窗或进入主界面后自动收起，避免误触与视觉干扰。
-- **通用本机自动适配**：
-  - 移除过时旧版游戏基准绑定，所有官服砸壳 IPA 统一通过本机 IL2CPP 自动适配流程处理（已通过 `2.8.01 (Build 84)` 真机实测，底层沿用 `r7` 桥接底座）。
-  - 导入 IPA 时自动在手机本地解析 IL2CPP v27–v35 元数据、表步长与全部 12 项 C# 成员字段偏移，并在通过字节级结构体 ABI 与段界校验后安全出包。
-- **可选 B 服图标与安全限制**：支持替换为带「B」角标的桌面图标以区分官服，也可保留原图标；修补后的游戏客户端内已统一禁用应用内充值入口。
+- **装好即独立运行，零网络依赖**：补丁直接写入本地游戏包，日常启动与游玩像原生 App 一样点开即进，无需开启代理工具或配置本地证书，不干扰现有网络环境。
+- **官服与 B 服双开共存**：打包时可一键切换为「与官服共存」包名（`com.hypergryph.arknights.bili`）或自定义包名，搭配可选的带「B」角标桌面图标，与 App Store 官服并排安装、数据独立；启动页内置暗色悬浮切服菜单，弹出登录窗或进入主界面后自动收起。
+- **完整官方 B 站 SDK 登录体验**：采用「开源数据驱动桥接层 + 完整官方 B 站 v4 SDK 载体」架构，在游戏内直接唤起官方登录界面，原生支持账号密码、短信验证码与极验风控校验；客户端内已统一拦截应用内充值入口防止误触。
+- **通用本机 IL2CPP 自动适配**：所有官服砸壳 IPA 统一通过本机自动适配流程处理，在手机本地解析 IL2CPP v27–v35 元数据、表步长与全部 12 项 C# 成员字段偏移，并在通过字节级结构体 ABI 与段界校验后安全出包（已通过 `2.8.01 (Build 84)` 真机实测，底层沿用 `r7` 桥接底座）。
+- **全程离线、十几秒流式出包**：基于纯 Swift POSIX 流式 ZIP64 引擎，仅重写发生变动的条目并做全包 CRC32 复核，iPhone 真机实测 2.84 GB 砸壳包「打包 + 完整性复核」总耗时约 **12.5 秒**（因机型与存储速度而异）；打包不联网、不上传文件、绝不改动原 IPA（仅在前台独立向 GitHub Releases 检查工具更新）。
+- **广泛系统与签名工具兼容**：支持 **iOS / iPadOS 16.0 及以上**，原生适配 iPhone 与 iPad 横竖屏，兼容 TrollStore（巨魔商店）以及 AltStore / SideStore / Sideloadly 等主流自签工具（提供「Sideloadly 兼容」选项）。
 
 ---
 
@@ -95,9 +101,10 @@ xcodegen generate
 
 ---
 
-## 参考项目
+## 参考与相关项目
 
 - B 服桥接与适配思路参考自：[lazhire/Arknights-Bilibili-for-IOS](https://github.com/lazhire/Arknights-Bilibili-for-IOS)
+- 免砸壳、免重签的 MITM 网络代理登录方案（适合普通非巨魔用户）：[Naptila/arknights-ios-bilibili](https://github.com/Naptila/arknights-ios-bilibili)
 
 ## 免责声明
 

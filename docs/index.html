@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>明日方舟 B 服 iOS 补丁工具 · BiliArknights IPA Patcher</title>
-  <meta name="description" content="在 iPhone / iPad 上直接给《明日方舟》官服砸壳 IPA 打上 B 服（哔哩哔哩）登录补丁，全程离线、十几秒生成待签名安装包。" />
+  <meta name="description" content="在 iPhone / iPad 上离线给《明日方舟》官服砸壳 IPA 打上 B 服登录补丁：十几秒出包、内置完整官方 B 站 SDK、支持官 B 双开共存，装好后独立运行、点开即玩。" />
   <meta name="keywords" content="明日方舟, B服, 哔哩哔哩, iOS, iPadOS, 砸壳 IPA, Arknights, Bilibili, IPA, TrollStore" />
   <meta property="og:title" content="明日方舟 B 服 iOS 补丁工具 · v1.2.3" />
-  <meta property="og:description" content="支持 iOS / iPadOS 16.0+，本机离线给《明日方舟》官服砸壳 IPA 打上 B 服登录补丁，内置游戏内暗色切服菜单。" />
+  <meta property="og:description" content="支持 iOS / iPadOS 16.0+，离线给《明日方舟》官服砸壳 IPA 打上 B 服补丁，内置完整官方 B 站 SDK、支持官 B 双开共存，装好即独立运行。" />
   <meta property="og:image" content="https://miohalationm.github.io/BiliArknights-IPA-Patcher/assets/screenshot-ingame.jpg" />
   <meta property="og:url" content="https://miohalationm.github.io/BiliArknights-IPA-Patcher/" />
   <link rel="icon" type="image/png" href="assets/app-icon.png" />
@@ -315,6 +315,39 @@
       margin: 0;
     }
 
+    /* Friendly Routing Notice */
+    .route-tip {
+      margin-top: 22px;
+      padding: 16px 20px;
+      border-radius: 16px;
+      background: rgba(56, 189, 248, 0.07);
+      border: 1px solid var(--border-strong);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13.5px;
+      color: var(--sub);
+    }
+
+    .route-tip strong { color: var(--text); }
+    .route-tip p { margin: 0; flex: 1; min-width: 240px; }
+    .route-tip a.route-link {
+      white-space: nowrap;
+      padding: 7px 14px;
+      border-radius: 10px;
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid var(--border-strong);
+      color: #7dd3fc;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .route-tip a.route-link:hover {
+      text-decoration: none;
+      background: rgba(56, 189, 248, 0.22);
+    }
+
     /* Screenshots Showcase */
     .showcase-featured {
       background: linear-gradient(180deg, rgba(20, 32, 51, 0.85), rgba(15, 23, 36, 0.96));
@@ -556,7 +589,7 @@
       <nav class="nav-links" aria-label="页面导航">
         <a class="hide-sm" href="#preview">实机预览</a>
         <a class="hide-sm" href="#guide">使用流程</a>
-        <a class="hide-sm" href="#features">核心特性</a>
+        <a class="hide-sm" href="#features">核心优势</a>
         <a class="nav-pill" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">下载 v1.2.3</a>
       </nav>
     </div>
@@ -574,7 +607,7 @@
       <h1>明日方舟 B 服 iOS 补丁工具</h1>
       <p class="en-name">BiliArknights IPA Patcher</p>
       <p class="subtitle">
-        在 iPhone / iPad 上直接给《明日方舟》官服<strong>砸壳 IPA</strong> 打上 B 服（哔哩哔哩）登录补丁，无需电脑、全程离线、十几秒生成待签名安装包。
+        在 iPhone / iPad 上离线给《明日方舟》官服<strong>砸壳 IPA</strong> 打上 B 服登录补丁：十几秒出包、内置完整官方 B 站 SDK、支持<strong>官 B 双开共存</strong>，装好后独立运行、点开即玩。
       </p>
       <div class="cta-row">
         <a class="btn btn-primary" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">下载 v1.2.3 未签名 IPA</a>
@@ -584,19 +617,27 @@
 
       <div class="hero-metrics">
         <div class="metric-box">
-          <div class="metric-val">iOS 16.0+</div>
-          <div class="metric-label">支持 iPhone &amp; iPad · 兼容巨魔与自签</div>
+          <div class="metric-val">独立运行</div>
+          <div class="metric-label">装好点开即玩 · 支持官 B 双开共存</div>
         </div>
         <div class="metric-box">
           <div class="metric-val">约 12.5 秒</div>
-          <div class="metric-label">2.84 GB 砸壳包「打包 + 复核」实测</div>
+          <div class="metric-label">2.84 GB 砸壳包本机「打包 + 复核」</div>
         </div>
         <div class="metric-box">
-          <div class="metric-val">100% 离线</div>
-          <div class="metric-label">打包不联网 · 绝不改动原 IPA</div>
+          <div class="metric-val">完整官方 SDK</div>
+          <div class="metric-label">iOS 16.0+ · 支持账密 / 短信 / 极验风控</div>
         </div>
       </div>
     </section>
+
+    <aside class="route-tip" aria-label="免重签方案推荐">
+      <p>
+        <strong>没有 TrollStore（巨魔商店）也没有长期证书，不想折腾砸壳与 7 天自签续签？</strong>
+        可以优先看看社区的免重签方案 <strong>Naptila/arknights-ios-bilibili</strong>（搭配 App Store 原版客户端与 Quantumult X / Shadowrocket / Loon / ProxyPin 使用）。本工具更适合已有巨魔/长期签、需要官 B 双开或偏好独立离线运行的玩家。
+      </p>
+      <a class="route-link" href="https://github.com/Naptila/arknights-ios-bilibili" target="_blank" rel="noopener noreferrer">前往了解 →</a>
+    </aside>
 
     <section id="preview" class="block">
       <div class="section-head">
@@ -660,33 +701,33 @@
 
     <section id="features" class="block">
       <div class="section-head">
-        <h2>核心特性</h2>
-        <p class="section-sub">兼顾开箱易用与工程级安全校验</p>
+        <h2>核心优势</h2>
+        <p class="section-sub">面向巨魔 / 长期签与双开玩家的独立客户端体验</p>
       </div>
       <div class="features-grid">
         <div class="feature-card">
-          <h3>广泛系统兼容</h3>
-          <p>最低支持 iOS / iPadOS 16.0，原生适配 iPhone 与 iPad 横竖屏，兼容 TrollStore、AltStore、SideStore 与 Sideloadly。</p>
+          <h3>装好即独立运行，零网络依赖</h3>
+          <p>补丁直接写入本地客户端，日常启动与游玩点开即进，无需开启代理工具或配置本地证书，不干扰现有网络环境。</p>
         </div>
         <div class="feature-card">
-          <h3>流式高速打包与全包校验</h3>
-          <p>原生 ZIP64 流式引擎仅重写改动条目，打包前校验 ARM64 偏移对齐与段界，完成后执行全包 CRC32 复核并原子提交。</p>
+          <h3>官服与 B 服双开共存</h3>
+          <p>支持一键切换「与官服共存」包名（<code>com.hypergryph.arknights.bili</code>）与带「B」角标的桌面图标，与 App Store 官服并排安装、互不干扰。</p>
         </div>
         <div class="feature-card">
-          <h3>通用本机自动适配</h3>
-          <p>已通过 2.8.01 真机实测并复用 r7 桥接底座；导入官服砸壳 IPA 后自动在本机解析 IL2CPP 元数据与全部 12 项 C# 字段偏移，通过字节级 ABI 校验后安全出包。</p>
+          <h3>完整官方 B 站 v4 SDK + 内购拦截</h3>
+          <p>开源数据驱动桥接层配合完整官方 B 站 SDK 载体，游戏内直接支持账密、短信与极验风控校验；同时统一拦截应用内充值入口防止误触。</p>
         </div>
         <div class="feature-card">
-          <h3>本机离线与隐私边界清晰</h3>
-          <p>打包全程离线，不上传文件或改动原 IPA。App 在前台独立向 GitHub Releases 检查工具更新。</p>
+          <h3>通用本机 IL2CPP 自动适配</h3>
+          <p>已通过 2.8.01 真机实测并复用 r7 桥接底座；导入官服砸壳 IPA 后自动在本机解析 IL2CPP v27–v35 元数据与全部 12 项 C# 字段偏移，通过字节级 ABI 校验后安全出包。</p>
         </div>
         <div class="feature-card">
-          <h3>可选 B 服专属图标</h3>
-          <p>打包前可自由切换带「B」角标的桌面图标方便与官服区分，或保留游戏原版图标。</p>
+          <h3>全程离线 · 十几秒流式出包</h3>
+          <p>纯 Swift 流式 ZIP64 引擎仅重写改动条目并做全包 CRC32 复核，2.84 GB 砸壳包真机耗时约 12.5 秒；打包不联网、不上传文件，绝不改动原 IPA。</p>
         </div>
         <div class="feature-card">
-          <h3>内购入口安全拦截</h3>
-          <p>修补后的客户端内已统一拦截应用内充值购买请求，防止误触或走错渠道引发异常。</p>
+          <h3>广泛系统与签名工具兼容</h3>
+          <p>最低支持 iOS / iPadOS 16.0，原生适配 iPhone 与 iPad 横竖屏，兼容 TrollStore、AltStore、SideStore 与 Sideloadly（含 Sideloadly 兼容选项）。</p>
         </div>
       </div>
     </section>
@@ -720,7 +761,8 @@
       <span>BiliArknights IPA Patcher · v1.2.3 · <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/blob/main/LICENSE">主分支源码 MPL-2.0</a></span>
       <span>
         <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/blob/main/docs/PROFILE_FORMAT.md">配置结构说明</a> ·
-        参考项目：<a href="https://github.com/lazhire/Arknights-Bilibili-for-IOS">lazhire/Arknights-Bilibili-for-IOS</a>
+        参考项目：<a href="https://github.com/lazhire/Arknights-Bilibili-for-IOS">lazhire/Arknights-Bilibili-for-IOS</a> ·
+        MITM 免自签方案：<a href="https://github.com/Naptila/arknights-ios-bilibili">Naptila/arknights-ios-bilibili</a>
       </span>
     </footer>
   </main>
