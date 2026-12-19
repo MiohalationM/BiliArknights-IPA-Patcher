@@ -27,6 +27,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property(nonatomic, readonly) ABRuntimePreset *activePreset;
 @property(nonatomic) ABOverlayDisplayMode displayMode;
 @property(nonatomic) ABSummonGestureMode summonGestureMode;
+@property(nonatomic) BOOL afkReduceFPS;
 @property(nonatomic) BOOL dockOnRight;
 @property(nonatomic) double dockYRatio;
 

@@ -4,6 +4,7 @@ static NSString *const kABPresetsKey = @"ABConsolePresetsV2";
 static NSString *const kABActivePresetKey = @"ABConsoleActivePresetIdV2";
 static NSString *const kABDisplayModeKey = @"ABConsoleDisplayModeV2";
 static NSString *const kABSummonGestureKey = @"ABConsoleSummonGestureV2";
+static NSString *const kABAFKReduceFPSKey = @"ABConsoleAFKReduceFPSV2";
 static NSString *const kABDockOnRightKey = @"ABConsoleDockOnRightV2";
 static NSString *const kABDockYRatioKey = @"ABConsoleDockYRatioV2";
 static NSString *const kABMigratedEdgeDockKey = @"ABConsoleMigratedEdgeDockDefaultV2";
@@ -202,6 +203,12 @@ static NSString *ABSanitizePresetName(NSString *raw) {
     }
     _summonGestureMode = (ABSummonGestureMode)savedGesture;
 
+    if ([self.defaults objectForKey:kABAFKReduceFPSKey] != nil) {
+        _afkReduceFPS = [self.defaults boolForKey:kABAFKReduceFPSKey];
+    } else {
+        _afkReduceFPS = YES;
+    }
+
     if ([self.defaults objectForKey:kABDockOnRightKey] != nil) {
         _dockOnRight = [self.defaults boolForKey:kABDockOnRightKey];
     } else {
@@ -337,6 +344,11 @@ static NSString *ABSanitizePresetName(NSString *raw) {
     }
     _summonGestureMode = summonGestureMode;
     [self.defaults setInteger:(NSInteger)summonGestureMode forKey:kABSummonGestureKey];
+}
+
+- (void)setAfkReduceFPS:(BOOL)afkReduceFPS {
+    _afkReduceFPS = afkReduceFPS;
+    [self.defaults setBool:afkReduceFPS forKey:kABAFKReduceFPSKey];
 }
 
 - (void)setDockOnRight:(BOOL)onRight yRatio:(double)yRatio {

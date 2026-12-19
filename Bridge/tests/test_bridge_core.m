@@ -142,6 +142,15 @@ static void test_v2_overlay_policy_and_fps(void) {
     assert(ABEffectiveTargetFPS(120, 120, true, 2) == 60);   // Serious thermal drops to 60Hz
     assert(ABEffectiveTargetFPS(90, 120, true, 3) == 60);    // Critical thermal drops to 60Hz
     assert(ABEffectiveTargetFPS(120, 120, false, 3) == 120); // Thermal protection disabled -> stays 120Hz
+
+    // Black-screen AFK 30Hz power-saving override & clean restore
+    assert(ABEffectiveTargetFPSWithAFK(120, 120, true, 0, true, true) == 30);
+    assert(ABEffectiveTargetFPSWithAFK(0, 120, true, 0, true, true) == 30);     // Even "原版" drops to 30Hz while blacked out
+    assert(ABEffectiveTargetFPSWithAFK(60, 60, true, 3, true, true) == 30);
+    assert(ABEffectiveTargetFPSWithAFK(120, 120, true, 0, true, false) == 120); // Disabled -> preserves 120Hz
+    assert(ABEffectiveTargetFPSWithAFK(0, 120, true, 0, true, false) == 0);     // Disabled -> preserves 原版
+    assert(ABEffectiveTargetFPSWithAFK(120, 120, true, 0, false, true) == 120); // Leaving AFK restores 120Hz
+    assert(ABEffectiveTargetFPSWithAFK(0, 120, true, 0, false, true) == 0);     // Leaving AFK restores 原版 (0)
 }
 
 static void test_profile_store_persistence(void) {
@@ -225,7 +234,15 @@ static void test_profile_store_persistence(void) {
     [reloadedEmoji resetDockPosition];
     assert(reloadedEmoji.dockOnRight == YES);
 
-    // Summon gesture persistence & clamping + temporary hide policy
+    // Summon gesture & AFK 30Hz power-save persistence + temporary hide policy
+    assert(reloadedEmoji.afkReduceFPS == YES);
+    reloadedEmoji.afkReduceFPS = NO;
+    ABProfileStore *reloadedAFK = [[ABProfileStore alloc] initWithUserDefaults:defaults];
+    assert(reloadedAFK.afkReduceFPS == NO);
+    reloadedAFK.afkReduceFPS = YES;
+    ABProfileStore *reloadedAFKOn = [[ABProfileStore alloc] initWithUserDefaults:defaults];
+    assert(reloadedAFKOn.afkReduceFPS == YES);
+
     assert(reloadedEmoji.summonGestureMode == ABSummonGestureTopCenterTripleTap);
     reloadedEmoji.summonGestureMode = ABSummonGestureTopCornersSequence;
     ABProfileStore *reloadedGesture = [[ABProfileStore alloc] initWithUserDefaults:defaults];

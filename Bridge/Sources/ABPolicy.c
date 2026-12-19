@@ -133,3 +133,12 @@ int ABEffectiveTargetFPS(int requestedFPS, int deviceMaxFPS,
     }
     return eff;
 }
+
+int ABEffectiveTargetFPSWithAFK(int requestedFPS, int deviceMaxFPS,
+                                bool thermalThrottle, int thermalState,
+                                bool afkMaskActive, bool afkReduceTo30) {
+    if (afkMaskActive && afkReduceTo30) {
+        return 30;
+    }
+    return ABEffectiveTargetFPS(requestedFPS, deviceMaxFPS, thermalThrottle, thermalState);
+}

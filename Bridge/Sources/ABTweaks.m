@@ -651,14 +651,18 @@ static void ABHookRootVCClassIfNeeded(Class cls) {
     if (maxFps >= 60) self.deviceMaxFPS = maxFps;
 
     int thermal = (int)NSProcessInfo.processInfo.thermalState;
-    int eff = ABEffectiveTargetFPS((int)preset.targetFPS, (int)self.deviceMaxFPS,
-                                   preset.thermalThrottle ? true : false, thermal);
+    BOOL afkReduceEnabled = [ABProfileStore sharedStore].afkReduceFPS;
+    BOOL afkReducingNow = self.afkMaskActive && afkReduceEnabled;
+    int eff = ABEffectiveTargetFPSWithAFK((int)preset.targetFPS, (int)self.deviceMaxFPS,
+                                          preset.thermalThrottle ? true : false, thermal,
+                                          self.afkMaskActive ? true : false,
+                                          afkReduceEnabled ? true : false);
     int unthrottled = ABEffectiveTargetFPS((int)preset.targetFPS, (int)self.deviceMaxFPS, false, 0);
 
     BOOL shouldUpdateDisplayLinks = (eff > 0 || self.previousEffectiveTargetFPS > 0);
     self.effectiveTargetFPS = eff;
     self.previousEffectiveTargetFPS = eff;
-    self.thermalThrottledNow = (unthrottled > eff && eff > 0);
+    self.thermalThrottledNow = (!afkReducingNow && unthrottled > eff && eff > 0);
     atomic_store(&gEffectiveTargetFPS, (int32_t)eff);
 
     // Only push updated FPS to tracked CADisplayLinks when actively overriding or stepping down
@@ -1032,6 +1036,12 @@ static void ABHookRootVCClassIfNeeded(Class cls) {
         [self stopFPSMeterSamplers];
         self.fpsBadgeView.hidden = YES;
 
+        // Drop render loop to 30Hz during OLED blackout when power-saving drop is enabled.
+        ABRuntimePreset *activePreset = self.currentPreset ?: [ABProfileStore sharedStore].activePreset;
+        if (activePreset) {
+            [self applyFrameRateSettingsForPreset:activePreset];
+        }
+
         UIScreen *screen = [self preferredScreenForWindow:targetWindow];
         self.savedBrightness = screen.brightness;
         self.savedBrightnessScreen = screen;
@@ -1050,7 +1060,7 @@ static void ABHookRootVCClassIfNeeded(Class cls) {
         mask.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         mask.userInteractionEnabled = YES;
 
-        UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, 260.0, 76.0)];
+        UIView *box = [[UIView alloc] initWithFrame:CGRectMake(0.0, 0.0, 300.0, 76.0)];
         box.center = CGPointMake(CGRectGetMidX(mask.bounds), CGRectGetMidY(mask.bounds));
         box.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin |
                                UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
@@ -1062,18 +1072,20 @@ static void ABHookRootVCClassIfNeeded(Class cls) {
         UIImageView *moon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"moon.fill" withConfiguration:symCfg]];
         moon.tintColor = [UIColor colorWithWhite:1.0 alpha:0.46];
         moon.contentMode = UIViewContentModeScaleAspectFit;
-        moon.frame = CGRectMake(121.0, 0.0, 18.0, 18.0);
+        moon.frame = CGRectMake(141.0, 0.0, 18.0, 18.0);
         [box addSubview:moon];
 
-        UILabel *clockLbl = [[UILabel alloc] initWithFrame:CGRectMake(0.0, 24.0, 260.0, 22.0)];
+        UILabel *clockLbl = [[UILabel alloc] initWithFrame:CGRectMake(0.0, 24.0, 300.0, 22.0)];
         clockLbl.text = [self formattedAFKClockText];
         clockLbl.textAlignment = NSTextAlignmentCenter;
         clockLbl.font = [UIFont monospacedDigitSystemFontOfSize:14.0 weight:UIFontWeightMedium];
         clockLbl.textColor = [UIColor colorWithWhite:1.0 alpha:0.54];
         [box addSubview:clockLbl];
 
-        UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(0.0, 50.0, 260.0, 18.0)];
-        hint.text = @"OLED 黑屏防误触 · 双击屏幕恢复";
+        UILabel *hint = [[UILabel alloc] initWithFrame:CGRectMake(0.0, 50.0, 300.0, 18.0)];
+        hint.text = [ABProfileStore sharedStore].afkReduceFPS
+            ? @"OLED 黑屏 · 30Hz 省电中 · 双击屏幕恢复"
+            : @"OLED 黑屏防误触 · 双击屏幕恢复";
         hint.textAlignment = NSTextAlignmentCenter;
         hint.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightRegular];
         hint.textColor = [UIColor colorWithWhite:1.0 alpha:0.38];
@@ -1115,6 +1127,12 @@ static void ABHookRootVCClassIfNeeded(Class cls) {
         atomic_store(&gAFKMaskActive, 0);
         [self.afkDriftTimer invalidate];
         self.afkDriftTimer = nil;
+
+        // Immediately restore user's preset FPS target (or system default) on leaving OLED blackout.
+        ABRuntimePreset *activePreset = self.currentPreset ?: [ABProfileStore sharedStore].activePreset;
+        if (activePreset) {
+            [self applyFrameRateSettingsForPreset:activePreset];
+        }
 
         // Resume FPS meter cleanly if enabled in active preset
         [self startFPSMeterSamplersIfNeeded];
@@ -1203,11 +1221,13 @@ static void ABHookRootVCClassIfNeeded(Class cls) {
         trackedDLCount = gTrackedDisplayLinks.allObjects.count;
     }
     BOOL proMotionKeyOK = [[NSBundle.mainBundle objectForInfoDictionaryKey:@"CADisableMinimumFrameDurationOnPhone"] boolValue];
-    return [NSString stringWithFormat:@"Bridge: r12 | 屏幕上限: %ldHz | 高刷键: %@ | 目标: %@ | 温控: %@\n追踪DL: %lu | 帧率源: %@ | IL2CPP: FPS=%@ / 静音=%@",
+    BOOL afkReduce = [ABProfileStore sharedStore].afkReduceFPS;
+    return [NSString stringWithFormat:@"Bridge: r13 | 屏幕上限: %ldHz | 高刷键: %@ | 目标: %@ | 温控: %@\n黑屏降帧: %@ | 追踪DL: %lu | 帧率源: %@ | IL2CPP: FPS=%@ / 静音=%@",
             (long)self.deviceMaxFPS,
             proMotionKeyOK ? @"已启用" : @"缺失",
             fpsDesc,
             thermalDesc,
+            afkReduce ? @"30Hz" : @"关闭",
             (unsigned long)trackedDLCount,
             self.usingMetalFPSCounter ? @"Metal真实帧" : @"DisplayLink",
             ABHasUnityTargetFPSHook() ? @"已挂钩" : @"仅DisplayLink",

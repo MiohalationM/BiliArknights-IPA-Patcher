@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Arknights+ IPA Patcher (AKPatcher) · 明日方舟 iOS 本地增强工具</title>
-  <meta name="description" content="Arknights+ IPA Patcher（AKPatcher）：给《明日方舟》iOS 砸壳包本地打增强补丁，增加 B 服支持，并解锁 120Hz 高刷、局内悬浮控制台 2.0、OLED 黑屏挂机、自定义图标、多开共存与无损二次修补。" />
+  <meta name="description" content="Arknights+ IPA Patcher（AKPatcher）：不折腾电脑，在手机上离线增强《明日方舟》——增加 B 服支持，并解锁 120Hz 高刷、局内悬浮控制台、黑屏挂机、图标裁切与多开共存。" />
   <meta name="keywords" content="Arknights+, AKPatcher, 明日方舟, iOS 120Hz, 高刷, B服, 哔哩哔哩, 砸壳 IPA, Arknights, Bilibili, TrollStore" />
-  <meta property="og:title" content="Arknights+ IPA Patcher (AKPatcher) · v2.0.0" />
-  <meta property="og:description" content="给《明日方舟》iOS 砸壳包本地打增强补丁：增加 B 服支持、120Hz 高刷、局内悬浮控制台 2.0、自定义图标与无损二次修补（iOS / iPadOS 16.0+ · Bridge r12）。" />
+  <meta property="og:title" content="Arknights+ IPA Patcher (AKPatcher) · v2.0.1" />
+  <meta property="og:description" content="不折腾电脑，在手机上离线增强《明日方舟》：增加 B 服支持、120Hz 高刷、局内悬浮控制台、黑屏挂机与图标多开。" />
   <meta property="og:image" content="https://miohalationm.github.io/BiliArknights-IPA-Patcher/assets/screenshot-ingame.jpg" />
   <meta property="og:url" content="https://miohalationm.github.io/BiliArknights-IPA-Patcher/" />
   <link rel="icon" type="image/png" href="assets/app-icon.png" />
@@ -47,98 +47,77 @@
     }
 
     :root {
-      --paper: #EFF2F5;
-      --paper-alt: #E5EAF0;
-      --paper-plate: #F9FAFC;
+      --paper: #F2F4F7;
+      --surface: #FFFFFF;
+      --surface-soft: #F8FAFC;
       --ink: #14171C;
-      --ink-2: #3F4956;
-      --ink-3: #56606E;
-      --rule: rgba(20, 23, 28, 0.14);
-      --rule-strong: rgba(20, 23, 28, 0.30);
+      --ink-2: #3D4654;
+      --ink-3: #5D6878;
+      --rule: #DCE2EA;
+      --rule-strong: #C5CEDB;
       --cyan: #035E91;
-      --cyan-hover: #024970;
-      --cyan-tint: rgba(3, 94, 145, 0.08);
-      --cyan-border: rgba(3, 94, 145, 0.32);
-      --ok: #156A43;
-      --ochre: #8C4408;
-      --ochre-bg: #F6F0E6;
-      --ochre-border: rgba(140, 68, 8, 0.32);
-      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-      --font-sans: "Archivo", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", "Microsoft YaHei", sans-serif;
+      --cyan-hover: #024972;
+      --cyan-tint: #EBF4FA;
+      --cyan-border: #BBD8EC;
+      --font-sans: "Archivo", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     html {
       scroll-behavior: smooth;
-      background: var(--paper);
-      color-scheme: light;
+      background-color: var(--paper);
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
     }
-
     body {
       margin: 0;
       font-family: var(--font-sans);
-      background: var(--paper);
-      color: var(--ink);
       font-size: 15px;
-      line-height: 1.65;
-      font-variant-numeric: tabular-nums;
-      -webkit-font-smoothing: antialiased;
-      text-rendering: optimizeLegibility;
-    }
-
-    ::selection {
-      background: rgba(3, 94, 145, 0.18);
+      line-height: 1.7;
       color: var(--ink);
+      background-color: var(--paper);
     }
-
-    ::-webkit-scrollbar { width: 10px; height: 10px; }
-    ::-webkit-scrollbar-track { background: var(--paper); }
-    ::-webkit-scrollbar-thumb {
-      background: rgba(20, 23, 28, 0.22);
-      border: 2px solid var(--paper);
-      border-radius: 999px;
-    }
-    ::-webkit-scrollbar-thumb:hover { background: rgba(20, 23, 28, 0.36); }
-
-    a {
-      color: var(--cyan);
-      text-decoration: none;
-      text-underline-offset: 0.22em;
-    }
+    a { color: var(--cyan); text-decoration: none; }
     a:hover { text-decoration: underline; }
-
-    :focus-visible {
+    a:focus-visible,
+    button:focus-visible,
+    summary:focus-visible {
       outline: 2px solid var(--cyan);
-      outline-offset: 3px;
-      border-radius: 3px;
+      outline-offset: 2px;
     }
-
-    .mono {
+    code, .mono {
       font-family: var(--font-mono);
       font-variant-numeric: tabular-nums;
     }
+    code {
+      font-size: 0.88em;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: #E8EEF5;
+      color: var(--ink);
+    }
 
     .icon-svg {
-      width: 16px;
-      height: 16px;
+      width: 17px;
+      height: 17px;
       flex-shrink: 0;
       display: inline-block;
     }
 
-    /* Sticky Masthead */
-    .masthead {
+    /* Sticky Topbar */
+    .topbar {
       position: sticky;
       top: 0;
       z-index: 40;
-      background: rgba(239, 242, 245, 0.94);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      background: rgba(242, 244, 247, 0.9);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--rule);
     }
-
-    .masthead-inner {
-      max-width: 1120px;
+    .topbar-inner {
+      max-width: 980px;
       margin: 0 auto;
       padding: 0 24px;
       height: 58px;
@@ -147,7 +126,6 @@
       justify-content: space-between;
       gap: 16px;
     }
-
     .brand {
       display: inline-flex;
       align-items: center;
@@ -160,7 +138,6 @@
       flex-shrink: 0;
     }
     .brand:hover { text-decoration: none; }
-
     .brand img {
       width: 28px;
       height: 28px;
@@ -168,299 +145,214 @@
       border: 1px solid var(--rule);
       display: block;
     }
-
-    .brand-tag {
+    .brand-ver {
       font-family: var(--font-mono);
       font-size: 11.5px;
       font-weight: 600;
       color: var(--ink-3);
-      padding-left: 10px;
-      border-left: 1px solid var(--rule-strong);
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--rule);
       white-space: nowrap;
     }
-
     .nav {
       display: flex;
       align-items: center;
       gap: 20px;
       font-size: 13.5px;
     }
-
     .nav a {
       color: var(--ink-2);
       font-weight: 500;
       white-space: nowrap;
       transition: color 0.15s ease;
     }
-    .nav a:hover {
-      color: var(--ink);
-      text-decoration: none;
-    }
-
+    .nav a:hover { color: var(--ink); text-decoration: none; }
     .nav .nav-cta {
       display: inline-flex;
       align-items: center;
       gap: 6px;
       padding: 7px 14px;
-      border-radius: 6px;
+      border-radius: 8px;
       background: var(--ink);
-      color: var(--paper-plate);
+      color: #ffffff;
       font-size: 13px;
       font-weight: 600;
       white-space: nowrap;
       flex-shrink: 0;
-      transition: background 0.16s var(--ease-out), transform 0.16s var(--ease-out);
+      transition: background 0.16s var(--ease-out);
     }
     .nav .nav-cta:hover {
       background: var(--cyan);
       color: #ffffff;
     }
 
-    /* Page Container */
+    /* Main Container */
     .page {
-      max-width: 1120px;
+      max-width: 980px;
       margin: 0 auto;
       padding: 0 24px 80px;
     }
 
-    .briefing-hero > *,
-    .audience-split > *,
-    .dossier-grid > *,
-    .closing-split > *,
-    .ledger-grid > *,
-    .sequence-strip > * {
+    .routing-grid > *,
+    .feature-grid > *,
+    .gallery-grid > *,
+    .steps-grid > * {
       min-width: 0;
     }
 
-    /* First Viewport: Asymmetric Tactical Briefing Plate */
-    .briefing-hero {
-      scroll-margin-top: 72px;
-      display: grid;
-      grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-      gap: 44px;
-      align-items: center;
-      padding: 40px 0 36px;
-      border-bottom: 1px solid var(--rule-strong);
+    /* Hero: Centered, Airy, Immediate Clarity */
+    .hero {
+      padding: 48px 0 36px;
+      text-align: center;
     }
-
-    .hero-title-lockup {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      margin-bottom: 16px;
-    }
-
     .hero-emblem {
-      width: 60px;
-      height: 60px;
-      border-radius: 14px;
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
       border: 1px solid var(--rule-strong);
-      box-shadow: 0 6px 16px rgba(20, 23, 28, 0.10);
-      flex-shrink: 0;
+      box-shadow: 0 10px 24px rgba(20, 23, 28, 0.1);
+      display: block;
+      margin: 0 auto 18px;
     }
-
-    h1 {
+    .hero h1 {
       margin: 0;
-      font-size: clamp(27px, 3.6vw, 40px);
+      font-size: clamp(30px, 4.4vw, 42px);
       font-weight: 800;
       line-height: 1.12;
       letter-spacing: -0.03em;
       color: var(--ink);
+    }
+    .hero-plus { color: var(--cyan); }
+    .hero-slogan {
+      margin: 14px 0 0;
+      font-size: clamp(18px, 2.4vw, 22px);
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -0.015em;
       text-wrap: balance;
     }
-
-    .hero-plus {
-      color: var(--cyan);
-    }
-
-    .hero-subline {
-      margin: 5px 0 0;
-      font-size: 13.5px;
-      font-weight: 600;
-      color: var(--ink-3);
-    }
-
     .hero-lead {
-      margin: 0 0 24px;
-      max-width: 56ch;
+      margin: 12px auto 0;
+      max-width: 640px;
       font-size: 15.5px;
-      line-height: 1.72;
+      line-height: 1.75;
       color: var(--ink-2);
+      text-wrap: pretty;
     }
-    .hero-lead strong {
-      color: var(--ink);
-      font-weight: 700;
+    .hero-lead strong { color: var(--ink); font-weight: 700; }
+
+    .hero-meta {
+      margin: 14px auto 0;
+      max-width: 640px;
+      font-size: 13px;
+      line-height: 1.7;
+      color: var(--ink-3);
+      text-wrap: balance;
+    }
+    .hero-meta .sep {
+      color: var(--rule-strong);
+      margin: 0 6px;
     }
 
-    .cta-group {
+    .hero-actions {
+      margin: 26px 0 34px;
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 28px;
+      justify-content: center;
+      gap: 12px;
     }
-
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 12px 20px;
-      border-radius: 7px;
+      padding: 12px 22px;
+      border-radius: 10px;
       font-size: 14.5px;
-      font-weight: 600;
-      border: 1px solid transparent;
-      cursor: pointer;
-      transition: background 0.18s var(--ease-out), border-color 0.18s var(--ease-out), transform 0.18s var(--ease-out), box-shadow 0.18s var(--ease-out);
+      font-weight: 700;
+      transition: background 0.16s var(--ease-out), border-color 0.16s ease, transform 0.16s var(--ease-out);
     }
-    .btn:hover { text-decoration: none; }
-
+    .btn:hover { text-decoration: none; transform: translateY(-1px); }
     .btn-primary {
       background: var(--cyan);
       color: #ffffff;
-      box-shadow: 0 6px 16px rgba(20, 23, 28, 0.16), 0 1px 2px rgba(20, 23, 28, 0.12);
+      border: 1px solid var(--cyan);
+      box-shadow: 0 6px 16px rgba(3, 94, 145, 0.18);
     }
     .btn-primary:hover {
       background: var(--cyan-hover);
-      transform: translateY(-1px);
-      box-shadow: 0 10px 22px rgba(20, 23, 28, 0.22), 0 2px 4px rgba(20, 23, 28, 0.14);
+      border-color: var(--cyan-hover);
+      color: #ffffff;
     }
-
-    .btn-outline {
-      background: var(--paper-plate);
+    .btn-secondary {
+      background: var(--surface);
       color: var(--ink);
-      border-color: var(--rule-strong);
-    }
-    .btn-outline:hover {
-      background: var(--paper-alt);
-      border-color: var(--ink);
-    }
-
-    /* Ruled Archival Spec Ledger */
-    .spec-ledger {
-      margin: 0;
-      padding: 14px 0 0;
-      border-top: 1px solid var(--rule-strong);
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 12px 24px;
-    }
-
-    .spec-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      gap: 12px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--rule);
-    }
-
-    .spec-row dt {
-      font-size: 12.5px;
-      color: var(--ink-3);
-      font-weight: 500;
-      white-space: nowrap;
-    }
-
-    .spec-row dd {
-      margin: 0;
-      font-size: 13.5px;
-      font-weight: 700;
-      color: var(--ink);
-      text-align: right;
-    }
-
-    .status-ready { color: var(--ok); }
-
-    /* Right Hero: Live v2.0.0 Dual Device Proof Plate */
-    .hero-plates {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-      align-items: start;
-    }
-
-    .phone-plate {
-      margin: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-    }
-
-    .phone-plate.offset { margin-top: 22px; }
-
-    .phone-frame {
-      position: relative;
-      display: block;
-      padding: 6px;
-      background: var(--paper-plate);
       border: 1px solid var(--rule-strong);
-      border-radius: 20px;
-      box-shadow: 0 18px 34px rgba(20, 23, 28, 0.11), 0 2px 6px rgba(20, 23, 28, 0.06);
-      transition: transform 0.28s var(--ease-out), box-shadow 0.28s var(--ease-out), border-color 0.2s ease;
+    }
+    .btn-secondary:hover {
+      background: var(--surface-soft);
+      border-color: var(--ink-2);
+      color: var(--ink);
+    }
+
+    /* Hero Main Visual */
+    .hero-stage {
+      margin: 0 auto;
+      max-width: 860px;
+    }
+    .media-trigger {
+      display: block;
+      width: 100%;
+      padding: 8px;
+      background: var(--surface);
+      border: 1px solid var(--rule-strong);
+      border-radius: 18px;
+      box-shadow: 0 18px 40px rgba(20, 23, 28, 0.1), 0 2px 6px rgba(20, 23, 28, 0.05);
       cursor: zoom-in;
       appearance: none;
-      width: 100%;
+      transition: transform 0.24s var(--ease-out), box-shadow 0.24s var(--ease-out), border-color 0.2s ease;
     }
-    .phone-frame:hover {
-      transform: translateY(-3px);
+    .media-trigger:hover {
+      transform: translateY(-2px);
       border-color: var(--cyan);
-      box-shadow: 0 22px 40px rgba(20, 23, 28, 0.16), 0 3px 8px rgba(20, 23, 28, 0.08);
+      box-shadow: 0 22px 46px rgba(20, 23, 28, 0.14);
     }
-
-    .phone-frame img {
+    .media-trigger img {
       display: block;
       width: 100%;
       height: auto;
-      border-radius: 14px;
-      border: 1px solid var(--rule);
+      border-radius: 11px;
     }
-
-    .plate-caption {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
-      font-size: 12px;
-      color: var(--ink-2);
-      padding: 0 2px;
-    }
-
-    .plate-code {
-      font-family: var(--font-mono);
-      font-size: 11px;
-      font-weight: 700;
+    .stage-caption {
+      margin-top: 12px;
+      font-size: 13px;
       color: var(--ink-3);
-      flex-shrink: 0;
     }
 
-    /* Two-Track Audience & Routing Matrix */
-    .audience-split {
-      scroll-margin-top: 72px;
-      margin-top: 24px;
+    /* Compact Routing Banner */
+    .routing-grid {
+      margin-top: 28px;
       display: grid;
-      grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
-      background: var(--paper-alt);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      background: var(--surface);
       border: 1px solid var(--rule-strong);
-      border-radius: 8px;
+      border-radius: 14px;
       overflow: hidden;
     }
-
-    .audience-pane {
-      padding: 18px 22px;
+    .routing-pane {
+      padding: 20px 24px;
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
     }
-
-    .audience-pane + .audience-pane {
-      border-left: 1px solid var(--rule-strong);
-      background: var(--paper-plate);
+    .routing-pane + .routing-pane {
+      border-left: 1px solid var(--rule);
+      background: var(--surface-soft);
     }
-
-    .audience-pane .pane-title {
-      margin: 0 0 6px;
+    .routing-title {
       font-size: 15px;
       font-weight: 700;
       color: var(--ink);
@@ -468,295 +360,142 @@
       flex-wrap: wrap;
       align-items: center;
       gap: 8px;
+      margin-bottom: 6px;
     }
-
-    .pane-tag {
+    .tag {
       font-family: var(--font-mono);
       font-size: 11px;
       font-weight: 700;
-      padding: 2px 6px;
-      border-radius: 4px;
+      padding: 2px 7px;
+      border-radius: 5px;
       background: var(--cyan-tint);
       border: 1px solid var(--cyan-border);
       color: var(--cyan);
     }
-
-    .pane-tag-neutral {
-      background: var(--paper-alt);
+    .tag-muted {
+      background: #E8EEF5;
       border-color: var(--rule-strong);
       color: var(--ink-2);
     }
-
-    .audience-pane p {
+    .routing-pane p {
       margin: 0;
       font-size: 13.5px;
+      line-height: 1.68;
       color: var(--ink-2);
-      line-height: 1.65;
     }
-    .audience-pane strong { color: var(--ink); }
-
-    .routing-action {
+    .routing-pane strong { color: var(--ink); }
+    .routing-link {
       align-self: flex-start;
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 7px 13px;
-      border-radius: 6px;
-      background: var(--paper-alt);
-      border: 1px solid var(--cyan-border);
-      color: var(--cyan);
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 700;
-      white-space: nowrap;
-      transition: background 0.16s ease, color 0.16s ease;
-    }
-    .routing-action:hover {
-      background: var(--cyan);
-      color: #ffffff;
-      text-decoration: none;
+      color: var(--cyan);
     }
 
-    /* Section Architecture */
+    /* Sections */
     section.section {
-      scroll-margin-top: 72px;
       margin-top: 64px;
-      padding-top: 28px;
-      border-top: 1px solid var(--rule-strong);
+      scroll-margin-top: 76px;
     }
-
-    .section-header {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px 24px;
+    .section-head {
       margin-bottom: 24px;
     }
-
-    h2 {
+    .section-head h2 {
       margin: 0;
-      font-size: clamp(21px, 2.6vw, 27px);
+      font-size: clamp(22px, 2.6vw, 27px);
       font-weight: 800;
-      letter-spacing: -0.02em;
-      line-height: 1.25;
+      letter-spacing: -0.025em;
       color: var(--ink);
     }
-
-    .section-note {
-      margin: 0;
-      font-size: 13.5px;
-      color: var(--ink-3);
-    }
-
-    /* Interactive Field Dossier */
-    .dossier-grid {
-      display: grid;
-      grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
-      gap: 32px;
-      align-items: start;
-    }
-
-    .ingame-plate { margin: 0; }
-
-    .ingame-frame {
-      display: block;
-      width: 100%;
-      padding: 8px;
-      background: var(--paper-plate);
-      border: 1px solid var(--rule-strong);
-      border-radius: 12px;
-      box-shadow: 0 14px 30px rgba(20, 23, 28, 0.10), 0 2px 5px rgba(20, 23, 28, 0.05);
-      cursor: zoom-in;
-      appearance: none;
-      transition: border-color 0.2s ease, transform 0.24s var(--ease-out);
-    }
-    .ingame-frame:hover {
-      border-color: var(--cyan);
-      transform: translateY(-2px);
-    }
-
-    .ingame-frame img {
-      display: block;
-      width: 100%;
-      height: auto;
-      border-radius: 6px;
-      border: 1px solid var(--rule);
-    }
-
-    .ingame-meta {
-      margin-top: 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: baseline;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .ingame-title {
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--ink);
-    }
-
-    .ingame-caption {
+    .section-head p {
       margin: 6px 0 0;
-      font-size: 13.5px;
-      color: var(--ink-2);
-    }
-
-    /* Interactive Tabs */
-    .tablist {
-      display: flex;
-      gap: 4px;
-      border-bottom: 1px solid var(--rule-strong);
-      margin-bottom: 20px;
-      overflow-x: auto;
-    }
-
-    .tab-btn {
-      position: relative;
-      appearance: none;
-      background: transparent;
-      border: 0;
-      padding: 10px 14px;
-      font-family: var(--font-sans);
-      font-size: 13.5px;
-      font-weight: 600;
+      font-size: 14.5px;
       color: var(--ink-3);
-      cursor: pointer;
-      white-space: nowrap;
-      transition: color 0.18s ease, background 0.18s ease;
-      border-radius: 6px 6px 0 0;
-    }
-    .tab-btn:hover {
-      color: var(--ink);
-      background: rgba(20, 23, 28, 0.04);
-    }
-    .tab-btn[aria-selected="true"] {
-      color: var(--cyan);
-      background: var(--cyan-tint);
-    }
-    .tab-btn[aria-selected="true"]::after {
-      content: "";
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: -1px;
-      height: 2px;
-      background: var(--cyan);
     }
 
-    .tab-panel { animation: panelEnter 0.26s var(--ease-out); }
-    .tab-panel[hidden] { display: none; }
-
-    @keyframes panelEnter {
-      from { opacity: 0; transform: translateY(6px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .panel-lead {
-      margin: 0 0 16px;
-      font-size: 14px;
-      color: var(--ink-2);
-    }
-
-    .dossier-list {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-      border-top: 1px solid var(--rule);
-    }
-
-    .dossier-list li {
-      display: grid;
-      grid-template-columns: 124px minmax(0, 1fr);
-      gap: 14px;
-      padding: 11px 0;
-      border-bottom: 1px solid var(--rule);
-      font-size: 13.5px;
-    }
-
-    .dossier-key {
-      font-weight: 700;
-      color: var(--ink);
-    }
-
-    .dossier-val { color: var(--ink-2); }
-
-    .dossier-val code,
-    .release-list code,
-    .ledger-item code {
-      font-family: var(--font-mono);
-      font-size: 12px;
-      padding: 1px 5px;
-      border-radius: 4px;
-      background: var(--paper-alt);
-      border: 1px solid var(--rule);
-      color: var(--ink);
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-
-    /* 4-Step Sequence Strip */
-    .sequence-strip {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      border-top: 1px solid var(--rule);
-      border-bottom: 1px solid var(--rule);
-    }
-
-    .seq-step {
-      padding: 20px 20px 22px;
-      border-right: 1px solid var(--rule);
-    }
-    .seq-step:first-child { padding-left: 0; }
-    .seq-step:last-child {
-      padding-right: 0;
-      border-right: 0;
-    }
-
-    .seq-index {
-      display: inline-block;
-      font-family: var(--font-mono);
-      font-size: 12px;
-      font-weight: 700;
-      color: var(--cyan);
-      padding: 2px 7px;
-      border: 1px solid var(--cyan-border);
-      border-radius: 4px;
-      background: var(--cyan-tint);
-      margin-bottom: 12px;
-    }
-
-    .seq-step h3 {
-      margin: 0 0 8px;
-      font-size: 15.5px;
-      font-weight: 700;
-      color: var(--ink);
-    }
-
-    .seq-step p {
-      margin: 0;
-      font-size: 13.5px;
-      color: var(--ink-2);
-      line-height: 1.65;
-    }
-
-    /* Capabilities Editorial Ledger */
-    .ledger-grid {
+    /* 4 Core Capabilities */
+    .feature-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      column-gap: 44px;
-      border-top: 1px solid var(--rule);
+      gap: 16px;
+    }
+    .feature-card {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 14px;
+      padding: 22px 24px;
+    }
+    .feature-card h3 {
+      margin: 0 0 10px;
+      font-size: 16.5px;
+      font-weight: 700;
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .feature-card h3 .icon-svg {
+      width: 19px;
+      height: 19px;
+      color: var(--cyan);
+    }
+    .feature-card p {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.72;
+      color: var(--ink-2);
     }
 
-    .ledger-item {
-      padding: 20px 0;
-      border-bottom: 1px solid var(--rule);
+    /* App UI Gallery */
+    .gallery-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+      max-width: 780px;
+      margin: 0 auto;
+    }
+    .phone-card {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      text-align: center;
+    }
+    .phone-card .media-trigger {
+      padding: 7px;
+      border-radius: 24px;
+    }
+    .phone-card .media-trigger img {
+      border-radius: 18px;
+    }
+    .phone-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 0;
+    }
+    .phone-desc {
+      font-size: 13.5px;
+      color: var(--ink-3);
+      margin: 3px 0 0;
     }
 
-    .ledger-item h3 {
-      margin: 0 0 6px;
+    /* 3-Step Quickstart */
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .step-card {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 14px;
+      padding: 20px 22px;
+    }
+    .step-card h3 {
+      margin: 0 0 8px;
       font-size: 16px;
       font-weight: 700;
       color: var(--ink);
@@ -764,236 +503,214 @@
       align-items: center;
       gap: 8px;
     }
-
-    .ledger-mark {
-      width: 7px;
-      height: 7px;
-      border-radius: 1.5px;
-      background: var(--cyan);
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--cyan);
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--cyan-tint);
+      border: 1px solid var(--cyan-border);
       flex-shrink: 0;
     }
-
-    .ledger-item p {
+    .step-card p {
       margin: 0;
-      font-size: 14px;
+      font-size: 13.8px;
+      line-height: 1.7;
       color: var(--ink-2);
-      max-width: 62ch;
     }
 
-    /* Release Notes + Disclaimer Split */
-    .closing-split {
-      display: grid;
-      grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.85fr);
-      gap: 36px;
-      align-items: start;
+    /* FAQ / Common Scenarios Table */
+    .faq-table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 14px;
+      overflow: hidden;
     }
-
-    .release-heading {
-      display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 16px;
-    }
-
-    .release-list {
+    .faq-list {
       margin: 0;
       padding: 0;
       list-style: none;
-      border-top: 1px solid var(--rule);
     }
-
-    .release-list li {
-      padding: 13px 0;
+    .faq-row {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 16px 24px;
+      padding: 16px 22px;
       border-bottom: 1px solid var(--rule);
+      align-items: baseline;
+    }
+    .faq-row:last-child { border-bottom: 0; }
+    .faq-q {
       font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .faq-a {
+      font-size: 14px;
+      line-height: 1.68;
       color: var(--ink-2);
     }
-    .release-list strong {
+
+    /* Native Collapsible Details for Power Users */
+    .fold-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    details.fold {
+      background: var(--surface);
+      border: 1px solid var(--rule);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    details.fold summary {
+      padding: 15px 20px;
+      font-size: 14.5px;
+      font-weight: 700;
       color: var(--ink);
-      font-weight: 700;
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
     }
-
-    .disclaimer-box {
-      padding: 20px 22px;
-      background: var(--ochre-bg);
-      border: 1px solid var(--ochre-border);
-      border-radius: 8px;
+    details.fold summary::-webkit-details-marker { display: none; }
+    details.fold summary::after {
+      content: "+";
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink-3);
     }
-
-    .disclaimer-box h3 {
-      margin: 0 0 10px;
-      font-size: 15.5px;
-      font-weight: 700;
-      color: var(--ochre);
+    details.fold[open] summary {
+      border-bottom: 1px solid var(--rule);
+      background: var(--surface-soft);
     }
-
-    .disclaimer-box ul {
+    details.fold[open] summary::after { content: "−"; }
+    .fold-body {
+      padding: 18px 20px;
+      font-size: 13.8px;
+      line-height: 1.75;
+      color: var(--ink-2);
+    }
+    .fold-body ul {
       margin: 0;
       padding-left: 18px;
-      font-size: 13.5px;
-      color: #5C3412;
-      line-height: 1.65;
     }
-    .disclaimer-box li { margin-bottom: 7px; }
-    .disclaimer-box li:last-child { margin-bottom: 0; }
+    .fold-body li + li { margin-top: 8px; }
+    .fold-body strong { color: var(--ink); }
+    .fold-body pre {
+      margin: 12px 0 0;
+      padding: 14px 16px;
+      border-radius: 9px;
+      background: #161B22;
+      color: #E6EDF3;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.6;
+      overflow-x: auto;
+    }
 
     /* Footer */
-    footer {
-      margin-top: 64px;
+    footer.site-footer {
+      margin-top: 48px;
       padding-top: 22px;
       border-top: 1px solid var(--rule-strong);
+      font-size: 13px;
+      color: var(--ink-3);
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
-      align-items: baseline;
-      gap: 12px 24px;
-      font-size: 13px;
-      color: var(--ink-3);
+      gap: 10px 20px;
     }
-
+    .footer-note {
+      margin: 0 0 12px;
+      width: 100%;
+      line-height: 1.65;
+    }
     .footer-links {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px 14px;
+      gap: 8px 16px;
     }
 
-    /* Lightbox Dialog */
+    /* Lightbox (Zero vh/dvh units) */
     .lightbox {
       position: fixed;
       inset: 0;
       z-index: 100;
+      background: rgba(16, 20, 26, 0.88);
       display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      background: rgba(20, 23, 28, 0.86);
-      backdrop-filter: blur(6px);
-      -webkit-backdrop-filter: blur(6px);
-      cursor: zoom-out;
-    }
-    .lightbox.open { display: flex; }
-
-    .lightbox-inner {
-      position: relative;
-      display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 12px;
-      width: min(94%, 1080px);
-      height: 100%;
-      max-height: 100%;
+      gap: 14px;
+      padding: 20px;
     }
-
-    .lightbox-stage {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex: 0 1 auto;
-      min-height: 0;
+    .lightbox.open { display: flex; }
+    .lightbox-img {
       max-width: 100%;
-      max-height: calc(100% - 76px);
-    }
-
-    .lightbox img {
-      display: block;
-      max-width: 100%;
-      max-height: 100%;
+      max-height: calc(100% - 70px);
       width: auto;
       height: auto;
       object-fit: contain;
       border-radius: 12px;
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
-      background: #0d1117;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
     }
-
     .lightbox-bar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: center;
       gap: 8px 14px;
-      color: var(--paper-plate);
+      color: #F2F4F7;
       font-size: 13px;
-      text-align: center;
-      cursor: default;
-      flex-shrink: 0;
     }
-
     .lightbox-close {
       appearance: none;
       background: rgba(255, 255, 255, 0.14);
       color: #ffffff;
-      border: 1px solid rgba(255, 255, 255, 0.26);
-      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      border-radius: 7px;
       padding: 5px 12px;
       font-family: var(--font-sans);
       font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
-      flex-shrink: 0;
-      white-space: nowrap;
     }
     .lightbox-close:hover { background: rgba(255, 255, 255, 0.24); }
 
-    /* Responsive Breakpoints */
-    @media (max-width: 960px) {
-      .briefing-hero {
-        grid-template-columns: 1fr;
-        gap: 32px;
-        padding: 32px 0 28px;
-      }
-      .hero-plates { max-width: 560px; }
-      .audience-split { grid-template-columns: 1fr; }
-      .audience-pane + .audience-pane {
-        border-left: 0;
-        border-top: 1px solid var(--rule-strong);
-      }
-      .dossier-grid,
-      .closing-split {
-        grid-template-columns: 1fr;
-        gap: 28px;
-      }
-      .sequence-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .seq-step:nth-child(2n) { border-right: 0; padding-right: 0; }
-      .seq-step:nth-child(2n+1) { padding-left: 0; }
-      .seq-step:nth-child(-n+2) { border-bottom: 1px solid var(--rule); }
-    }
-
-    @media (max-width: 900px) {
-      .brand-tag { display: none; }
+    /* Responsive */
+    @media (max-width: 820px) {
+      .brand-ver { display: none; }
       .nav { gap: 14px; font-size: 13px; }
+      .routing-grid,
+      .feature-grid,
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
+      .routing-pane + .routing-pane {
+        border-left: 0;
+        border-top: 1px solid var(--rule);
+      }
+      .faq-row {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
     }
 
-    @media (max-width: 680px) {
-      .nav .hide-sm { display: none; }
-    }
-
-    @media (max-width: 640px) {
-      .masthead-inner { padding: 0 16px; }
-      .brand-tag,
+    @media (max-width: 620px) {
+      .topbar-inner { padding: 0 16px; }
       .nav .hide-sm { display: none; }
       .page { padding: 0 16px 64px; }
-      .spec-ledger,
-      .ledger-grid,
-      .sequence-strip {
+      .hero { padding: 34px 0 28px; }
+      .hero-actions .btn { width: 100%; }
+      .gallery-grid {
         grid-template-columns: 1fr;
-      }
-      .seq-step {
-        padding: 16px 0;
-        border-right: 0;
-        border-bottom: 1px solid var(--rule);
-      }
-      .seq-step:last-child { border-bottom: 0; }
-      .phone-plate.offset { margin-top: 0; }
-      .cta-group .btn { width: 100%; }
-      .tab-btn { padding: 9px 9px; font-size: 12.5px; }
-      .dossier-list li {
-        grid-template-columns: 1fr;
-        gap: 4px;
+        max-width: 340px;
       }
       section.section { margin-top: 48px; }
     }
@@ -1001,427 +718,311 @@
     @media (prefers-reduced-motion: reduce) {
       html { scroll-behavior: auto; }
       *, *::before, *::after {
-        animation-duration: 0.01ms !important;
         transition-duration: 0.01ms !important;
       }
     }
   </style>
 </head>
 <body>
-  <header class="masthead">
-    <div class="masthead-inner">
+  <header class="topbar">
+    <div class="topbar-inner">
       <a class="brand" href="#">
         <img src="assets/app-icon.png" alt="" width="28" height="28" />
         <span>AKPatcher</span>
-        <span class="brand-tag">Arknights+ · v2.0.0 · r12</span>
+        <span class="brand-ver">v2.0.1</span>
       </a>
       <nav class="nav" aria-label="页面导航">
-        <a class="hide-sm" href="#audience">适用人群</a>
-        <a class="hide-sm" href="#console">控制台与机制</a>
-        <a class="hide-sm" href="#workflow">四步上手</a>
-        <a class="hide-sm" href="#capabilities">核心能力</a>
-        <a class="hide-sm" href="#release">v2.0 更新</a>
+        <a class="hide-sm" href="#features">核心能力</a>
+        <a class="hide-sm" href="#gallery">界面一览</a>
+        <a class="hide-sm" href="#quickstart">快速上手</a>
+        <a class="hide-sm" href="#faq">常见场景</a>
         <a class="nav-cta" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">
           <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-          <span>下载 v2.0.0</span>
+          <span>下载 v2.0.1</span>
         </a>
       </nav>
     </div>
   </header>
 
   <main class="page">
-    <section class="briefing-hero" id="top">
-      <div class="hero-copy">
-        <div class="hero-title-lockup">
-          <img class="hero-emblem" src="assets/app-icon.png" alt="Arknights+ IPA Patcher (AKPatcher) 图标" width="60" height="60" />
-          <div>
-            <h1>Arknights<span class="hero-plus">+</span> IPA Patcher</h1>
-            <p class="hero-subline">明日方舟 iOS 本地增强工具 · App 名称 <span class="mono">AKPatcher</span> · v2.0.0</p>
-          </div>
-        </div>
+    <section class="hero" id="top">
+      <img class="hero-emblem" src="assets/app-icon.png" alt="AKPatcher 图标" width="72" height="72" />
+      <h1>Arknights<span class="hero-plus">+</span> IPA Patcher</h1>
+      <p class="hero-slogan">不折腾电脑，在手机上离线增强《明日方舟》。</p>
+      <p class="hero-lead">
+        给《明日方舟》iOS 砸壳包本地打增强补丁：<strong>增加 B 服支持</strong>，并解锁 <strong>120Hz 高刷</strong>、局内悬浮控制台、黑屏挂机与图标多开，装好离线运行。
+      </p>
+      <p class="hero-meta">
+        <span>App 桌面名 <span class="mono">AKPatcher</span></span><span class="sep" aria-hidden="true">·</span><span>官服不切服也能用</span><span class="sep" aria-hidden="true">·</span><span>iOS / iPadOS 16.0+</span><span class="sep" aria-hidden="true">·</span><span>同版本支持无损重打</span>
+      </p>
 
-        <p class="hero-lead">
-          给《明日方舟》iOS 砸壳包本地打增强补丁：<strong>增加 B 服支持</strong>，并解锁 <strong>120Hz 高刷</strong>、局内悬浮控制台、OLED 黑屏挂机、自定义图标与多开共存，支持无损二次修补，装好离线运行。
-        </p>
-
-        <div class="cta-group">
-          <a class="btn btn-primary" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">
-            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-            <span>下载 v2.0.0 未签名 IPA</span>
-          </a>
-          <a class="btn btn-outline" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher">
-            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
-            <span>GitHub 源码</span>
-          </a>
-          <a class="btn btn-outline" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/blob/main/docs/PROFILE_FORMAT.md">配置结构</a>
-        </div>
-
-        <dl class="spec-ledger" aria-label="核心规格参数">
-          <div class="spec-row">
-            <dt>支持渠道</dt>
-            <dd class="status-ready">官服增强 / B 服独立登录</dd>
-          </div>
-          <div class="spec-row">
-            <dt>系统与实测</dt>
-            <dd class="mono">iOS 16.0+ · 2.84 GB (~12.5s)</dd>
-          </div>
-          <div class="spec-row">
-            <dt>桥接与适配底座</dt>
-            <dd class="mono">Bridge r12 · IL2CPP 自动</dd>
-          </div>
-          <div class="spec-row">
-            <dt>重打与防篡改</dt>
-            <dd>支持无损二次修补</dd>
-          </div>
-        </dl>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+          <span>下载 v2.0.1 未签名 IPA</span>
+        </a>
+        <a class="btn btn-secondary" href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher">
+          <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4"/><path d="M9 18c-4.51 2-5-2-7-2"/></svg>
+          <span>GitHub 仓库</span>
+        </a>
       </div>
 
-      <div class="hero-plates" aria-label="AKPatcher v2.0.0 界面预览">
-        <figure class="phone-plate">
-          <button type="button" class="phone-frame" data-zoom-src="assets/screenshot-home.jpg" data-zoom-caption="AKPatcher v2.0.0 首页：多套自定义打包方案、实时桌面效果预览、图标可视化裁切与包名/名称定制">
-            <img src="assets/screenshot-home.jpg" alt="AKPatcher v2.0.0 首页与自定义方案界面" loading="eager" />
-          </button>
-          <figcaption class="plate-caption">
-            <span>首页方案与桌面定制</span>
-            <span class="plate-code">FIG.A</span>
-          </figcaption>
-        </figure>
-
-        <figure class="phone-plate offset">
-          <button type="button" class="phone-frame" data-zoom-src="assets/screenshot-export.jpg" data-zoom-caption="AKPatcher v2.0.0 打包完成页：固定版本文件名、双导出（自选目录 / 原地覆盖 AKPatcher 目录）与本机离线回环直装">
-            <img src="assets/screenshot-export.jpg" alt="AKPatcher v2.0.0 打包完成与双导出界面" loading="eager" />
-          </button>
-          <figcaption class="plate-caption">
-            <span>双导出与回环直装</span>
-            <span class="plate-code">FIG.B</span>
-          </figcaption>
-        </figure>
+      <div class="hero-stage">
+        <button class="media-trigger" type="button" data-zoom="assets/screenshot-ingame.jpg" data-caption="游戏内 Arknights+ 悬浮控制台真机实拍（官服 / B 服通用）" aria-label="放大查看游戏内悬浮控制台真机实拍">
+          <img src="assets/screenshot-ingame.jpg" alt="游戏内 Arknights+ 悬浮控制台真机实拍" width="1600" height="738" />
+        </button>
+        <p class="stage-caption">游戏内 Arknights+ 悬浮控制台真机实拍 · 官服 / B 服通用 · 点击图片可放大查看</p>
       </div>
     </section>
 
-    <aside class="audience-split" id="audience" aria-label="适用场景与方案分流">
-      <div class="audience-pane">
+    <aside class="routing-grid" aria-label="适用人群与方案选择">
+      <div class="routing-pane">
         <div>
-          <div class="pane-title"><span class="pane-tag">官服 / B 服通用</span> 适合使用 AKPatcher 的玩家</div>
+          <div class="routing-title"><span class="tag">推荐用 AKPatcher</span> 已有巨魔、长期证书或常用自签</div>
           <p>
-            已有 <strong>TrollStore（巨魔商店）</strong>、长期签名证书或常用自签工具，想要 <strong>120Hz 高刷解锁、局内悬浮控制台、OLED 黑屏挂机、自定义图标裁切、多开共存 / iPad 分屏</strong>（官服不切服同样可用），或需要装好即玩、零代理依赖的独立 B 服客户端。
+            想要 <strong>120Hz 高刷、悬浮控制台、黑屏挂机、自定义图标与多开</strong>（官服玩家不切服也能直接用），或者希望装好点开即进、不依赖代理的独立 B 服客户端。
           </p>
         </div>
       </div>
-      <div class="audience-pane">
+      <div class="routing-pane">
         <div>
-          <div class="pane-title"><span class="pane-tag pane-tag-neutral">免重签分流</span> 仅需轻量登 B 服、无巨魔/长期签？</div>
+          <div class="routing-title"><span class="tag tag-muted">免重签分流</span> 不想折腾砸壳与 7 天续签？</div>
           <p>
-            不想折腾砸壳 IPA 与 7 天自签续签，建议优先查看社区免重签 MITM 方案 <strong>Naptila/arknights-ios-bilibili</strong>（搭配 App Store 原版客户端与 Quantumult X / Shadowrocket / Loon / ProxyPin 使用）。
+            如果只追求轻量登 B 服、没有巨魔商店或长期证书，推荐优先看社区免重签方案 <strong>Naptila/arknights-ios-bilibili</strong>（搭配原版客户端与代理工具使用）。
           </p>
         </div>
-        <a class="routing-action" href="https://github.com/Naptila/arknights-ios-bilibili" target="_blank" rel="noopener noreferrer">
+        <a class="routing-link" href="https://github.com/Naptila/arknights-ios-bilibili" target="_blank" rel="noopener noreferrer">
           <span>查看免重签方案</span>
           <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 5 7 7-7 7"/></svg>
         </a>
       </div>
     </aside>
 
-    <section class="section" id="console">
-      <div class="section-header">
-        <h2>Arknights+ 悬浮控制台 2.0 与核心机制</h2>
-        <p class="section-note">切换下方标签查看官/B通用控制台、无损二次修补与双导出规格</p>
+    <section class="section" id="features">
+      <div class="section-head">
+        <h2>核心能力</h2>
+        <p>不改日常玩法，只在《明日方舟》iOS 客户端上叠加一层可随时开关的本地增强</p>
       </div>
 
-      <div class="dossier-grid">
-        <figure class="ingame-plate">
-          <button type="button" class="ingame-frame" data-zoom-src="assets/screenshot-ingame.jpg" data-zoom-caption="明日方舟真机实拍：官服局内展开液态玻璃悬浮控制台 2.0，含情景预设、120Hz 高刷、实时 Metal 帧率角标、后台混音与 OLED 黑屏挂机遮罩">
-            <img src="assets/screenshot-ingame.jpg" alt="明日方舟官服局内展开悬浮控制台 2.0 真机实拍" loading="lazy" />
+      <div class="feature-grid">
+        <article class="feature-card">
+          <h3>
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>增加 B 服支持，装好离线即进</span>
+          </h3>
+          <p>完整内嵌官方 B 站登录、短信与验证码校验；登录页可一键切换官服 / B 服或清除自动登录换号。装好点开就能玩，无需开代理。</p>
+        </article>
+
+        <article class="feature-card">
+          <h3>
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>120Hz 高刷与黑屏挂机（官服直用）</span>
+          </h3>
+          <p>不切 B 服同样生效。解锁 ProMotion 自适应 60 / 90 / 120Hz 高刷与严重发热降频，附实时帧率角标、后台听歌混音、底部横条淡出、挂机常亮，以及双击恢复的 OLED 纯黑遮罩（黑屏时默认自动降帧至 30Hz 省电，退出瞬间恢复原帧率）。</p>
+        </article>
+
+        <article class="feature-card">
+          <h3>
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            <span>局内悬浮控制台，随时一键调节</span>
+          </h3>
+          <p>进游戏后自动收起成紧贴屏幕侧边的极细纯白微条，不挡游戏按钮、静置自动淡隐；内置日常省电 / 高难高刷 / 挂机摸鱼预设，支持定时或本次隐藏，三连击或三指长按随时呼出。</p>
+        </article>
+
+        <article class="feature-card">
+          <h3>
+            <svg class="icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+            <span>图标裁切、多开共存与无损重打</span>
+          </h3>
+          <p>支持多套命名方案与桌面实时预览，可双指裁切相册图片作图标、改桌面名、官 B 双开与解锁 iPad 分屏；同版本手机只需留一份修补包，随时导回即可无损改图标或升级补丁。</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section" id="gallery">
+      <div class="section-head">
+        <h2>App 界面一览</h2>
+        <p>手机上打开 AKPatcher，选方案并导入砸壳包，十几秒离线出包</p>
+      </div>
+
+      <div class="gallery-grid">
+        <figure class="phone-card">
+          <button class="media-trigger" type="button" data-zoom="assets/screenshot-home.jpg" data-caption="AKPatcher 首页：预设切换、桌面效果预览、图标裁切与包名定制" aria-label="放大查看 AKPatcher 首页截图">
+            <img src="assets/screenshot-home.jpg" alt="AKPatcher 首页与打包方案定制" width="760" height="1650" loading="lazy" />
           </button>
-          <div class="ingame-meta">
-            <span class="ingame-title">游戏内悬浮控制台 2.0 真机实拍（官服 / B 服通用 · Bridge r12）</span>
-            <span class="plate-code">FIG.C · 点击放大</span>
-          </div>
-          <p class="ingame-caption">
-            启动登录页提供超薄磨砂标签切 B 服 / 官服与一键清除自动登录换号（不切服直接进官服同样享有全套增强）；进入游戏后自动收起为紧贴屏幕外侧边缘的极细纯白微条（不遮挡游戏画面与按钮，静置 3.5 秒淡隐贴边），轻点展开液态玻璃控制台。
-          </p>
+          <figcaption>
+            <p class="phone-title">首页 · 选方案与定制外观</p>
+            <p class="phone-desc">多方案切换、桌面实时预览、图标可视化裁切与包名定制</p>
+          </figcaption>
         </figure>
 
-        <div>
-          <div class="tablist" role="tablist" aria-label="v2.0.0 机制检视">
-            <button type="button" class="tab-btn" role="tab" id="tab-hud" aria-selected="true" aria-controls="panel-hud">局内控制台 2.0</button>
-            <button type="button" class="tab-btn" role="tab" id="tab-repatch" aria-selected="false" aria-controls="panel-repatch">无损二次修补</button>
-            <button type="button" class="tab-btn" role="tab" id="tab-export" aria-selected="false" aria-controls="panel-export">固定命名与双导出</button>
-          </div>
+        <figure class="phone-card">
+          <button class="media-trigger" type="button" data-zoom="assets/screenshot-export.jpg" data-caption="AKPatcher 完成页：同版本原地覆盖省空间，或一键直发安装器" aria-label="放大查看 AKPatcher 导出页截图">
+            <img src="assets/screenshot-export.jpg" alt="AKPatcher 打包完成与导出直装" width="760" height="1650" loading="lazy" />
+          </button>
+          <figcaption>
+            <p class="phone-title">完成 · 覆盖省空间或本机直装</p>
+            <p class="phone-desc">同版本固定命名，一键覆盖保存，或直发 TrollStore / SideStore</p>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
 
-          <div id="panel-hud" class="tab-panel" role="tabpanel" aria-labelledby="tab-hud">
-            <p class="panel-lead">官服与 B 服局内完全通用，所有参数均免重签即时热生效；进入服务器后自动锁定切服入口防误触。</p>
-            <ul class="dossier-list">
-              <li>
-                <span class="dossier-key">极简侧边微条</span>
-                <span class="dossier-val">局内默认紧贴屏幕外侧边缘的极细纯白条，不遮挡游戏画面与按钮，静置 3.5 秒自动淡隐，支持自由上下拖动吸附并记忆位置。</span>
-              </li>
-              <li>
-                <span class="dossier-key">临时隐藏与呼出</span>
-                <span class="dossier-val">支持一键隐藏 15 分钟 / 1 小时 / 本次启动；隐藏后可通过「顶部正中连点 3 下」（可切换左上→右上，始终兼容三指长按 0.75 秒）随时呼出。</span>
-              </li>
-              <li>
-                <span class="dossier-key">高刷与温控保护</span>
-                <span class="dossier-val">支持 ProMotion 自适应 60 / 90 / 120Hz（自动写入 <code>CADisableMinimumFrameDurationOnPhone</code>），内置严重发热自动降频保护与 Metal 真实帧率角标。</span>
-              </li>
-              <li>
-                <span class="dossier-key">音频与挂机遮罩</span>
-                <span class="dossier-val">支持后台混音（冷启动同步预热不打断音乐）、游戏独立静音（切后台/来电返回自动重挂）、底部横条自动隐藏、挂机常亮及 OLED 纯黑防误触遮罩（双击恢复）。</span>
-              </li>
-              <li>
-                <span class="dossier-key">脱敏诊断与情景</span>
-                <span class="dossier-val">内置「日常省电 / 高难高刷 / 挂机摸鱼」及自定义命名配置，诊断页首行直出 <code>Bridge: r12</code> 与高刷/挂钩状态，支持一键复制脱敏报告。</span>
-              </li>
+    <section class="section" id="quickstart">
+      <div class="section-head">
+        <h2>三步快速上手</h2>
+        <p>全程在 iPhone / iPad 本机离线完成，大约 1 分钟</p>
+      </div>
+
+      <div class="steps-grid">
+        <div class="step-card">
+          <h3><span class="step-num">01</span><span>安装 AKPatcher</span></h3>
+          <p>前往 Releases 下载最新未签名 IPA，用 <strong>TrollStore（巨魔商店）</strong>、<strong>AltStore / SideStore / Sideloadly</strong> 或自签工具安装。</p>
+        </div>
+
+        <div class="step-card">
+          <h3><span class="step-num">02</span><span>选方案并导入砸壳包</span></h3>
+          <p>在首页选好「覆盖更新」或「双开共存」（可自定义图标、桌面名与 iPad 分屏），点击「选择砸壳 IPA」导入官服砸壳包或同版本已修补包。</p>
+        </div>
+
+        <div class="step-card">
+          <h3><span class="step-num">03</span><span>导出安装，进游戏开玩</span></h3>
+          <p>十几秒出包后一键覆盖保存到「AKPatcher」目录，或直发安装器；进游戏官服直登、B 服顶部标签一键切换，局内轻点侧边微条打开控制台。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="faq">
+      <div class="section-head">
+        <h2>常见场景</h2>
+        <p>日常换图标、游戏更新、双开或隐藏侧边条，照表操作即可</p>
+      </div>
+
+      <div class="faq-table-wrap">
+        <ul class="faq-list">
+          <li class="faq-row">
+            <div class="faq-q">只玩官服，想要 120Hz 和黑屏挂机</div>
+            <div class="faq-a">正常打包安装即可，登录页保持「官服」直接进服，局内高刷、后台混音、黑屏挂机和悬浮控制台全部正常生效。</div>
+          </li>
+          <li class="faq-row">
+            <div class="faq-q">想换图标、改名或升级最新补丁</div>
+            <div class="faq-a">不用重新找砸壳包，直接把手机里同版本的已修补 IPA 重新导入 AKPatcher 即可无损重打，同时会自动校验拦截第三方篡改包。</div>
+          </li>
+          <li class="faq-row">
+            <div class="faq-q">想和 App Store 官服同时装两个</div>
+            <div class="faq-a">打包前将方案切换为「双开共存」（或自定义应用包名），装完即可与原版官服并存，互不覆盖。</div>
+          </li>
+          <li class="faq-row">
+            <div class="faq-q">游戏发了大版本更新怎么办</div>
+            <div class="faq-a">导入新版官服砸壳包重新打包即可（工具会自动适配新版本）；只要包名与旧版一致，直接覆盖安装不会丢失本地数据。</div>
+          </li>
+          <li class="faq-row">
+            <div class="faq-q">打高难时不想看到侧边纯白微条</div>
+            <div class="faq-a">打开控制台点击隐藏按钮（支持 15 分钟 / 1 小时 / 本次启动）；需要时在 <strong>顶部正中连点 3 下</strong>（可切角落）或 <strong>三指长按</strong> 即可呼出。</div>
+          </li>
+          <li class="faq-row">
+            <div class="faq-q">用 Sideloadly 签完打开闪退或无图标</div>
+            <div class="faq-a">在首页选择 IPA 前先打开「Sideloadly 兼容」开关，重新打包后再签名安装。</div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section" id="details">
+      <div class="section-head">
+        <h2>更多信息</h2>
+        <p>更新详情与开发者技术说明已折叠收起，按需展开查看</p>
+      </div>
+
+      <div class="fold-stack">
+        <details class="fold">
+          <summary>查看 v2.0.1 (Build 23) 更新内容</summary>
+          <div class="fold-body">
+            <ul>
+              <li><strong>黑屏挂机自动降帧 30Hz（底座升级至 r13）</strong>：在控制台「黑屏挂机遮罩」卡片新增「黑屏自动降帧 30Hz」开关（默认开启）。进入黑屏后自动将渲染帧率降至 30Hz 省电降温，稳跑代理作战不偏移；双击退出黑屏瞬间恢复原有目标帧率。</li>
+              <li><strong>项目说明与主页精简重构</strong>：按玩家视角重构说明文档与 GitHub Pages 主页，精简冗余术语并折叠开发者技术说明。</li>
+              <li><strong>v2.0.0 基础能力</strong>：品牌升级为 Arknights+ IPA Patcher（桌面名 <code>AKPatcher</code>，沿用原应用标识 <code>com.biios.arknights-patcher</code> 覆盖升级不丢预设），完整提供局内悬浮控制台 2.0、无损二次修补、图标可视化裁切、固定命名双导出与本机直装。</li>
             </ul>
           </div>
+        </details>
 
-          <div id="panel-repatch" class="tab-panel" role="tabpanel" aria-labelledby="tab-repatch" hidden>
-            <p class="panel-lead">同一游戏版本下手机里只需留一份修补好的 IPA，无需再同时囤一份 2.8 GB 官服原包。</p>
-            <ul class="dossier-list">
-              <li>
-                <span class="dossier-key">修补凭证回执</span>
-                <span class="dossier-val">每次出包自动写入紧凑的 <code>ABPatchReceipt.plist</code>，记录原始包名、桌面名、本地化 <code>InfoPlist.strings</code>、图标配置与二进制哈希。</span>
-              </li>
-              <li>
-                <span class="dossier-key">无损修改与升级</span>
-                <span class="dossier-val">直接选回已修补包即可随时更换图标、还原/修改桌面名、切换多开包名、开关 iPad 分屏或升级最新 Bridge 底座，原 <code>UnityFramework</code> 零拷贝保留不重复注入。</span>
-              </li>
-              <li>
-                <span class="dossier-key">旧版平滑升级</span>
-                <span class="dossier-val">兼容识别 v1.x 及早期测试版自修补包，二次修补时自动补齐凭证与正确高刷键，仅在游戏本体大版本更新时才需要新的官服砸壳包。</span>
-              </li>
-              <li>
-                <span class="dossier-key">第三方篡改拦截</span>
-                <span class="dossier-val">全量校验主程序与 <code>UnityFramework</code> 哈希、原始框架名单及全部 Mach-O 动态库加载命令，发现外挂或未知第三方改包立即拒绝打包。</span>
-              </li>
+        <details class="fold">
+          <summary>开发者与技术说明（打包机制、命令行工具与源码构建）</summary>
+          <div class="fold-body">
+            <ul>
+              <li><strong>流式 ZIP64 重打包</strong>：不解压重压游戏主资源，2.84 GB 砸壳包真机实测约 12.5 秒出包并完成全量 CRC 校验。</li>
+              <li><strong>本机 IL2CPP 自动适配</strong>：在设备本地解析 IL2CPP v27–v35 元数据与字节级 ABI 定位挂钩点，通常无需因游戏小版本更新重新发版；配置格式见 <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/blob/main/docs/PROFILE_FORMAT.md">PROFILE_FORMAT.md</a>。</li>
+              <li><strong>无损重打回执</strong>：每次出包写入 <code>ABPatchReceipt.plist</code> 记录原始二进制哈希与框架列表，用于二次修补时保留原版 <code>UnityFramework</code> 并拒绝第三方改包。</li>
+              <li><strong>命令行与测试</strong>：仓库内提供 <code>ipa-patcher-cli</code> 命令行工具，闭源第三方 SDK 载体 <code>payload.zip</code> 未入库，测试套件无需该文件即可离线全量通过。</li>
             </ul>
+            <pre>swift test --package-path Packages/IPAPatcherCore
+./Bridge/tests/run_tests.sh
+swift build --package-path Packages/IPAPatcherCore --product ipa-patcher-cli</pre>
           </div>
-
-          <div id="panel-export" class="tab-panel" role="tabpanel" aria-labelledby="tab-export" hidden>
-            <p class="panel-lead">兼顾“自定义文件夹留多份备份”与“原地覆盖零副本最省空间”两种使用习惯。</p>
-            <ul class="dossier-list">
-              <li>
-                <span class="dossier-key">同版本固定命名</span>
-                <span class="dossier-val">原包名固定输出 <code>Arknights-2.8.01-b84-bili.ipa</code>，双开共存输出 <code>...-coexist-bili.ipa</code>；改图标、桌面名或升级底座不再产生杂乱后缀。</span>
-              </li>
-              <li>
-                <span class="dossier-key">一键原地覆盖</span>
-                <span class="dossier-val">开启应用文件共享，点击「保存到『AKPatcher』目录」直接原子移入 <code>我的 iPhone → AKPatcher</code>（不占 iCloud 备份），同名原地覆盖并立即释放暂存。</span>
-              </li>
-              <li>
-                <span class="dossier-key">自选导出不覆盖</span>
-                <span class="dossier-val">保留主按钮「导出到「文件」（自选位置）」，可任意存到 iCloud Drive 或自定义目录保留多个历史版本。</span>
-              </li>
-              <li>
-                <span class="dossier-key">回环直装与分享</span>
-                <span class="dossier-val">内置本机 <code>127.0.0.1</code> 离线回环直传，支持一键发送至 TrollStore（需开启 URL Scheme）/ SideStore / AltStore，以及系统分享 / 隔空投送（LiveContainer / Sideloadly）。</span>
-              </li>
-            </ul>
-          </div>
-        </div>
+        </details>
       </div>
     </section>
 
-    <section class="section" id="workflow">
-      <div class="section-header">
-        <h2>四步完成本地打包与安装</h2>
-        <p class="section-note">无需电脑、无需代理服务器，全程在 iPhone / iPad 本机离线完成</p>
-      </div>
-
-      <div class="sequence-strip">
-        <div class="seq-step">
-          <span class="seq-index">STEP 01</span>
-          <h3>安装 AKPatcher</h3>
-          <p>前往 Releases 下载最新未签名 IPA，使用 TrollStore（巨魔商店）或常用自签工具安装到 iPhone / iPad。</p>
-        </div>
-        <div class="seq-step">
-          <span class="seq-index">STEP 02</span>
-          <h3>挑选方案并选包</h3>
-          <p>按需选择「覆盖更新」「双开共存」或自定义方案（可可视化裁切图标、改桌面名、解锁 iPad 分屏），导入官服砸壳包或旧修补包。</p>
-        </div>
-        <div class="seq-step">
-          <span class="seq-index">STEP 03</span>
-          <h3>覆盖保存或直装</h3>
-          <p>十几秒流式出包后，一键覆盖保存到「AKPatcher」目录省空间，或自选位置导出、隔空投送、本机回环直发安装器。</p>
-        </div>
-        <div class="seq-step">
-          <span class="seq-index">STEP 04</span>
-          <h3>进服与控制台调优</h3>
-          <p>启动游戏：官服直接登录、B 服点顶部磨砂标签一键切换；进入游戏后轻点侧边纯白微条随时调 120Hz、混音与黑屏挂机。</p>
-        </div>
-      </div>
-    </section>
-
-    <section class="section" id="capabilities">
-      <div class="section-header">
-        <h2>核心能力清单</h2>
-        <p class="section-note">官服增强与 B 服登录能力全部真机落地，零云端依赖</p>
-      </div>
-
-      <div class="ledger-grid">
-        <article class="ledger-item">
-          <h3><span class="ledger-mark" aria-hidden="true"></span>官服直用增强：120Hz 与黑屏挂机</h3>
-          <p>无需切 B 服，官服玩家装好即可解锁 ProMotion 自适应 120Hz 高刷、Metal 真实帧率角标、严重发热自动降频、后台音频混音、底部横条自动隐藏与 OLED 纯黑防误触挂机遮罩。</p>
-        </article>
-        <article class="ledger-item">
-          <h3><span class="ledger-mark" aria-hidden="true"></span>完整官方 B 站 v4 SDK + 离线独立运行</h3>
-          <p>开源数据驱动桥接层配合官方 B 站 SDK 载体，原生支持账密、短信与极验风控校验，支持登录页快捷换号并拦截客户端内购防误触；日常游玩点开即进、零代理依赖。</p>
-        </article>
-        <article class="ledger-item">
-          <h3><span class="ledger-mark" aria-hidden="true"></span>多开共存 + 桌面图标可视化裁切</h3>
-          <p>支持多套可命名打包方案与实时桌面预览；自由定制包名（官服双开 / 官 B 双开）、桌面显示名称（同步覆盖 <code>InfoPlist.strings</code>）、从相册或文件选图进行双指缩放取景裁切（自定义图默认不叠 B 角标）及解锁 iPad 分屏与台前调度。</p>
-        </article>
-        <article class="ledger-item">
-          <h3><span class="ledger-mark" aria-hidden="true"></span>本机通用 IL2CPP 自动适配</h3>
-          <p>在手机本地解析 IL2CPP v27–v35 元数据、12 项核心 C# 成员偏移与 4 项可选高刷/静音挂钩，通过字节级 ABI、签名与代码段边界校验后安全出包。</p>
-        </article>
-        <article class="ledger-item">
-          <h3><span class="ledger-mark" aria-hidden="true"></span>无损二次修补与防篡改校验</h3>
-          <p>通过 <code>ABPatchReceipt.plist</code> 完整哈希校验验证来源，同版本下可直接对本工具产出包反复改图标、改包名或升级底座，同时拒绝被第三方注入修改的 IPA。</p>
-        </article>
-        <article class="ledger-item">
-          <h3><span class="ledger-mark" aria-hidden="true"></span>纯 Swift 流式 ZIP64 极速出包</h3>
-          <p>不解压海量未改动游戏资源，2.84 GB 官服砸壳包在真机约 12.5 秒完成流式重打包与全量 CRC 复核，同时提供 <code>ipa-patcher-cli</code> 命令行工具与 Sideloadly v0.80 兼容开关。</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="section" id="release">
-      <div class="closing-split">
-        <div>
-          <div class="release-heading">
-            <h2>v2.0.0 (Build 22) 更新摘要</h2>
-            <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">前往 GitHub Releases →</a>
-          </div>
-          <ul class="release-list">
-            <li><strong>定位升级为 Arknights+ IPA Patcher（AKPatcher）</strong>：全面兼顾官服增强与 B 服独立登录，官服玩家不切服也可直接享用 120Hz、悬浮控制台、图标可视化裁切、多开共存与 iPad 分屏。</li>
-            <li><strong>局内悬浮控制台 2.0（Bridge r12）</strong>：登录页超薄磨砂标签 + 局内紧贴屏幕外侧边缘的极细纯白微条（不遮挡游戏画面与按钮、静置淡隐、支持 15m/1h/本次启动隐藏与顶部三连击/角落/三指呼出）；免重签热调节 ProMotion 60/90/120Hz、温控降频、Metal 帧率角标、后台混音、独立静音（前后台恢复自动重挂）、防误触底条与 OLED 黑屏挂机遮罩。</li>
-            <li><strong>无损二次修补与防篡改回执</strong>：自动写入 <code>ABPatchReceipt.plist</code>，同版本下手机只留一份 IPA 即可随时重改配置或升级底座，并全量校验二进制完整性拦截第三方改包。</li>
-            <li><strong>固定版本命名、双导出与本机回环直装</strong>：同版本同包名导出文件名固定，支持自选「文件」位置、一键原地覆盖保存到「我的 iPhone → AKPatcher」自动清暂存，以及本机离线回环直发 TrollStore / SideStore / AltStore。</li>
-          </ul>
-        </div>
-
-        <aside class="disclaimer-box" aria-label="免责声明与开源边界">
-          <h3>免责声明与开源边界</h3>
-          <ul>
-            <li>本项目仅用于技术学习与研究（ZIP64 流式打包、Mach-O 动态注入与 IL2CPP 分析），不提供任何游戏本体或砸壳 IPA 文件。</li>
-            <li>使用修改或重签名客户端可能违反游戏服务条款，相关账号风险与后果请自行承担。</li>
-            <li>主分支自研 App 与核心源码采用 MPL-2.0 许可，已发布的 v1.2.1 及更早版本适用原 MIT 许可；桥接及第三方内容沿用各自授权。</li>
-          </ul>
-        </aside>
-      </div>
-    </section>
-
-    <footer>
-      <span>Arknights+ IPA Patcher (AKPatcher) · v2.0.0 (Build 22 · Bridge r12) · <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/blob/main/LICENSE">MPL-2.0</a></span>
+    <footer class="site-footer">
+      <p class="footer-note">
+        免责声明：本项目仅用于技术学习与研究，不提供任何游戏本体或砸壳 IPA；使用修改或重签名客户端可能违反游戏服务条款，相关账号风险请自行承担。自研源码采用 <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/blob/main/LICENSE">MPL-2.0</a> 开源。
+      </p>
+      <div>Arknights+ IPA Patcher (AKPatcher) · v2.0.1 (Build 23)</div>
       <div class="footer-links">
-        <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/blob/main/docs/PROFILE_FORMAT.md">配置结构说明</a>
-        <span>·</span>
-        <a href="https://github.com/lazhire/Arknights-Bilibili-for-IOS">参考：lazhire/Arknights-Bilibili-for-IOS</a>
-        <span>·</span>
-        <a href="https://github.com/Naptila/arknights-ios-bilibili">MITM 方案：Naptila/arknights-ios-bilibili</a>
+        <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">下载 Releases</a>
+        <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher">GitHub 源码</a>
+        <a href="https://github.com/lazhire/Arknights-Bilibili-for-IOS">参考：lazhire</a>
+        <a href="https://github.com/Naptila/arknights-ios-bilibili">免重签：Naptila</a>
       </div>
     </footer>
   </main>
 
-  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片放大预览">
-    <div class="lightbox-inner">
-      <div class="lightbox-stage" id="lightbox-stage"></div>
-      <div class="lightbox-bar">
-        <span id="lightbox-caption"></span>
-        <button type="button" class="lightbox-close" id="lightbox-close">关闭 (Esc)</button>
-      </div>
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="图片大图预览">
+    <img class="lightbox-img" id="lightbox-img" src="assets/screenshot-ingame.jpg" alt="" />
+    <div class="lightbox-bar">
+      <span id="lightbox-caption"></span>
+      <button class="lightbox-close" type="button" id="lightbox-close">关闭 (Esc)</button>
     </div>
   </div>
 
   <script>
     (function () {
-      const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
-      const panels = Array.from(document.querySelectorAll('[role="tabpanel"]'));
+      var lb = document.getElementById("lightbox");
+      var lbImg = document.getElementById("lightbox-img");
+      var lbCaption = document.getElementById("lightbox-caption");
+      var lbClose = document.getElementById("lightbox-close");
+      var lastTrigger = null;
 
-      function activateTab(nextTab, moveFocus) {
-        tabs.forEach(function (tab) {
-          const active = tab === nextTab;
-          tab.setAttribute("aria-selected", active ? "true" : "false");
-          tab.tabIndex = active ? 0 : -1;
-        });
-        panels.forEach(function (panel) {
-          panel.hidden = panel.id !== nextTab.getAttribute("aria-controls");
-        });
-        if (moveFocus) nextTab.focus();
-      }
-
-      tabs.forEach(function (tab, idx) {
-        tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
-        tab.addEventListener("click", function () {
-          activateTab(tab, false);
-        });
-        tab.addEventListener("keydown", function (e) {
-          if (e.key === "ArrowRight") {
-            e.preventDefault();
-            activateTab(tabs[(idx + 1) % tabs.length], true);
-          } else if (e.key === "ArrowLeft") {
-            e.preventDefault();
-            activateTab(tabs[(idx - 1 + tabs.length) % tabs.length], true);
-          } else if (e.key === "Home") {
-            e.preventDefault();
-            activateTab(tabs[0], true);
-          } else if (e.key === "End") {
-            e.preventDefault();
-            activateTab(tabs[tabs.length - 1], true);
-          }
-        });
-      });
-
-      const box = document.getElementById("lightbox");
-      const boxStage = document.getElementById("lightbox-stage");
-      const boxCaption = document.getElementById("lightbox-caption");
-      const boxClose = document.getElementById("lightbox-close");
-      let lastTrigger = null;
-
-      function openLightbox(trigger) {
-        lastTrigger = trigger;
-        const src = trigger.getAttribute("data-zoom-src") || "";
-        const caption = trigger.getAttribute("data-zoom-caption") || "";
-        boxStage.innerHTML = "";
-        if (src) {
-          const img = document.createElement("img");
-          img.src = src;
-          img.alt = caption;
-          boxStage.appendChild(img);
-        }
-        boxCaption.textContent = caption;
-        box.classList.add("open");
-        boxClose.focus();
+      function openLightbox(src, caption, trigger) {
+        lastTrigger = trigger || null;
+        lbImg.src = src;
+        lbImg.alt = caption || "";
+        lbCaption.textContent = caption || "";
+        lb.classList.add("open");
+        lbClose.focus();
       }
 
       function closeLightbox() {
-        if (!box.classList.contains("open")) return;
-        box.classList.remove("open");
-        boxStage.innerHTML = "";
+        lb.classList.remove("open");
         if (lastTrigger && typeof lastTrigger.focus === "function") {
           lastTrigger.focus();
         }
-        lastTrigger = null;
       }
 
-      document.querySelectorAll("[data-zoom-src]").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          openLightbox(btn);
+      document.querySelectorAll("[data-zoom]").forEach(function (el) {
+        el.addEventListener("click", function () {
+          openLightbox(el.getAttribute("data-zoom"), el.getAttribute("data-caption"), el);
         });
       });
 
-      boxClose.addEventListener("click", function (e) {
-        e.stopPropagation();
-        closeLightbox();
+      lbClose.addEventListener("click", closeLightbox);
+      lb.addEventListener("click", function (e) {
+        if (e.target === lb) closeLightbox();
       });
-
-      box.addEventListener("click", function (e) {
-        if (!e.target.closest(".lightbox-bar")) closeLightbox();
-      });
-
       document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") closeLightbox();
+        if (e.key === "Escape" && lb.classList.contains("open")) {
+          closeLightbox();
+        }
       });
     })();
   </script>

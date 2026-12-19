@@ -197,6 +197,7 @@ typedef NS_ENUM(NSInteger, ABControlTag) {
     ABTagSwitchAudioMix = 1004,
     ABTagSwitchMuteGame = 1005,
     ABTagSwitchKeepAwake = 1006,
+    ABTagSwitchAFKReduceFPS = 1007,
     ABTagFPSBase = 2000,
     ABTagDisplayModeBase = 3000,
     ABTagPresetBase = 4000,
@@ -1859,55 +1860,73 @@ static BOOL ABWindowHasPresentedModal(UIWindow *window) {
 }
 
 - (UIView *)buildAFKHeroButtonWithWidth:(CGFloat)W height:(CGFloat)H {
-    ABHUDButton *btn = [[ABHUDButton alloc] initWithFrame:CGRectMake(0.0, 0.0, W, H)];
-    btn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.095];
-    ABApplyContinuousCorners(btn.layer, 13.0);
-    btn.layer.borderWidth = 0.5;
-    btn.layer.borderColor = [UIColor colorWithWhite:1.0 alpha:0.14].CGColor;
-    [btn addTarget:self action:@selector(onEnableAFKMask) forControlEvents:UIControlEventTouchUpInside];
+    BOOL afkReduce = [ABProfileStore sharedStore].afkReduceFPS;
+    CGFloat toggleH = 36.0;
+    CGFloat cardH = MAX(H, 92.0);
+    CGFloat heroH = cardH - toggleH;
 
-    CGFloat badgeSz = 36.0;
-    UIView *iconWrap = [[UIView alloc] initWithFrame:CGRectMake(12.0, floor((H - badgeSz) * 0.5), badgeSz, badgeSz)];
+    UIView *card = [self makeCardWithFrame:CGRectMake(0.0, 0.0, W, cardH)];
+    card.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.095];
+    card.clipsToBounds = YES;
+
+    ABHUDButton *btn = [[ABHUDButton alloc] initWithFrame:CGRectMake(0.0, 0.0, W, heroH)];
+    btn.pressScaleEnabled = NO;
+    btn.backgroundColor = UIColor.clearColor;
+    [btn addTarget:self action:@selector(onEnableAFKMask) forControlEvents:UIControlEventTouchUpInside];
+    [card addSubview:btn];
+
+    CGFloat badgeSz = 34.0;
+    UIView *iconWrap = [[UIView alloc] initWithFrame:CGRectMake(12.0, floor((heroH - badgeSz) * 0.5), badgeSz, badgeSz)];
     iconWrap.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
-    ABApplyContinuousCorners(iconWrap.layer, 18.0);
+    ABApplyContinuousCorners(iconWrap.layer, 17.0);
     iconWrap.userInteractionEnabled = NO;
     [btn addSubview:iconWrap];
 
-    UIImageView *moon = [[UIImageView alloc] initWithFrame:CGRectMake(9.0, 9.0, 18.0, 18.0)];
-    moon.image = ABSymbolImage(@"moon.fill", 15.5, UIImageSymbolWeightMedium);
+    UIImageView *moon = [[UIImageView alloc] initWithFrame:CGRectMake(8.5, 8.5, 17.0, 17.0)];
+    moon.image = ABSymbolImage(@"moon.fill", 15.0, UIImageSymbolWeightMedium);
     moon.tintColor = ABColorTextPrimary();
     moon.contentMode = UIViewContentModeScaleAspectFit;
     moon.userInteractionEnabled = NO;
     [iconWrap addSubview:moon];
 
-    CGFloat tx = 58.0;
+    CGFloat tx = 56.0;
     CGFloat tw = W - tx - 12.0;
-    BOOL tall = (H >= 84.0);
-    CGFloat topY = tall ? 16.0 : 10.0;
+    CGFloat topY = floor((heroH - 35.0) * 0.5);
 
-    UILabel *tLbl = [[UILabel alloc] initWithFrame:CGRectMake(tx, topY, tw, 19.0)];
+    UILabel *tLbl = [[UILabel alloc] initWithFrame:CGRectMake(tx, topY, tw, 18.0)];
     tLbl.text = @"黑屏挂机遮罩";
     tLbl.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
     tLbl.textColor = ABColorTextPrimary();
     tLbl.userInteractionEnabled = NO;
     [btn addSubview:tLbl];
 
-    UILabel *sLbl = [[UILabel alloc] initWithFrame:CGRectMake(tx, topY + 21.0, tw, 15.0)];
-    sLbl.text = @"OLED 纯黑省电 · 双击屏幕恢复";
-    sLbl.font = [UIFont systemFontOfSize:10.5 weight:UIFontWeightRegular];
+    UILabel *sLbl = [[UILabel alloc] initWithFrame:CGRectMake(tx, topY + 20.0, tw, 15.0)];
+    sLbl.text = afkReduce ? @"OLED 纯黑 · 30Hz 省电 · 双击恢复" : @"OLED 纯黑省电 · 双击屏幕恢复";
+    sLbl.font = [UIFont systemFontOfSize:10.2 weight:UIFontWeightRegular];
     sLbl.textColor = ABColorTextSecondary();
     sLbl.userInteractionEnabled = NO;
     [btn addSubview:sLbl];
 
-    if (tall) {
-        UILabel *tipLbl = [[UILabel alloc] initWithFrame:CGRectMake(tx, topY + 41.0, tw, 15.0)];
-        tipLbl.text = @"长按入口或边条也可一键进入";
-        tipLbl.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightRegular];
-        tipLbl.textColor = ABColorTextMuted();
-        tipLbl.userInteractionEnabled = NO;
-        [btn addSubview:tipLbl];
-    }
-    return btn;
+    UIView *sep = [[UIView alloc] initWithFrame:CGRectMake(12.0, heroH, W - 24.0, 0.5)];
+    sep.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.09];
+    [card addSubview:sep];
+
+    UILabel *reduceLbl = [[UILabel alloc] initWithFrame:CGRectMake(12.0, heroH + 9.0, W - 70.0, 18.0)];
+    reduceLbl.text = @"黑屏自动降帧 30Hz";
+    reduceLbl.font = [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold];
+    reduceLbl.textColor = afkReduce ? ABColorTextPrimary() : ABColorTextSecondary();
+    [card addSubview:reduceLbl];
+
+    UISwitch *reduceSw = [[UISwitch alloc] initWithFrame:CGRectZero];
+    reduceSw.on = afkReduce;
+    reduceSw.onTintColor = ABColorSoftBlue(1.0);
+    reduceSw.tag = ABTagSwitchAFKReduceFPS;
+    reduceSw.transform = CGAffineTransformMakeScale(0.70, 0.70);
+    reduceSw.center = CGPointMake(W - 30.0, heroH + toggleH * 0.5);
+    [reduceSw addTarget:self action:@selector(onToggleChanged:) forControlEvents:UIControlEventValueChanged];
+    [card addSubview:reduceSw];
+
+    return card;
 }
 
 - (UIView *)buildTogglesCardWithWidth:(CGFloat)W rowHeight:(CGFloat)rowH {
@@ -2215,7 +2234,7 @@ static BOOL ABWindowHasPresentedModal(UIWindow *window) {
     [scroll addSubview:fpsCard];
     y += CGRectGetHeight(ff) + 10.0;
 
-    UIView *afkHero = [self buildAFKHeroButtonWithWidth:innerW height:58.0];
+    UIView *afkHero = [self buildAFKHeroButtonWithWidth:innerW height:92.0];
     CGRect af = afkHero.frame;
     af.origin = CGPointMake(pad, y);
     afkHero.frame = af;
@@ -2498,6 +2517,12 @@ static BOOL ABWindowHasPresentedModal(UIWindow *window) {
     BOOL on = sw.isOn;
     NSInteger tag = sw.tag;
     ABHapticSelection();
+    if (tag == ABTagSwitchAFKReduceFPS) {
+        [ABProfileStore sharedStore].afkReduceFPS = on;
+        [[ABTweaks sharedTweaks] applyPreset:[ABProfileStore sharedStore].activePreset];
+        [self rebuildConsoleContents];
+        return;
+    }
     [[ABProfileStore sharedStore] updateActivePresetWithBlock:^(ABRuntimePreset *preset) {
         switch (tag) {
             case ABTagSwitchThermal: preset.thermalThrottle = on; break;

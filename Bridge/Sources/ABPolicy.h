@@ -55,4 +55,7 @@ bool ABIsTemporarilyHidden(bool hideForSession,
                            double nowMonotonic);
 int ABEffectiveTargetFPS(int requestedFPS, int deviceMaxFPS,
                          bool thermalThrottle, int thermalState);
+int ABEffectiveTargetFPSWithAFK(int requestedFPS, int deviceMaxFPS,
+                                bool thermalThrottle, int thermalState,
+                                bool afkMaskActive, bool afkReduceTo30);
 #endif
