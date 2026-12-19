@@ -51,11 +51,13 @@ struct ContentView: View {
                         )
 
                         PatchOptionsCard(
-                            applyCustomBiliIcons: $viewModel.applyCustomBiliIcons,
-                            outputBundleIDMode: $viewModel.outputBundleIDMode,
-                            customOutputBundleID: $viewModel.customOutputBundleID,
-                            sideloadlyCompatibility: $viewModel.sideloadlyCompatibility,
-                            isBundleIDValid: viewModel.canStartPatch
+                            presetStore: viewModel.presetStore,
+                            customIconErrorNotice: viewModel.customIconErrorNotice,
+                            isProcessingCustomIcon: viewModel.isProcessingCustomIcon,
+                            onImportIconFromFiles: { viewModel.importCustomIconFromFiles() },
+                            onSelectPhotoItem: { viewModel.importCustomIcon(from: $0) },
+                            onRecropCustomIcon: { viewModel.reopenIconCropperForCurrentIcon() },
+                            onCustomIconError: { viewModel.reportCustomIconError($0) }
                         )
 
                         StorageStatusCard(
@@ -109,7 +111,17 @@ struct ContentView: View {
                             result: result,
                             exportedFileName: nil,
                             exportNotice: exportNotice,
+                            isSavedInAppDocuments: viewModel.isSavedInAppDocuments,
+                            savedToAppDocumentsBanner: viewModel.savedToAppDocumentsBanner,
+                            existingAppDocumentsFileExists: viewModel.existingAppDocumentsFileExists,
+                            isSavingToAppDocuments: viewModel.isSavingToAppDocuments,
+                            availableDirectInstallers: viewModel.availableDirectInstallers,
+                            directInstallNotice: viewModel.directInstallNotice,
+                            isStartingDirectInstall: viewModel.isStartingDirectInstall,
+                            onDirectInstall: { viewModel.sendToDirectInstaller($0) },
                             onExport: { viewModel.presentExporter() },
+                            onSaveToAppDocuments: { viewModel.saveToAppDocumentsOverwriting() },
+                            onShare: { viewModel.presentShareSheet() },
                             onDeleteAndFreeSpace: { viewModel.deleteLocalOutputAndFreeSpace() },
                             onSelectAnother: { viewModel.returnToHomeKeepingOutput() }
                         )
@@ -120,7 +132,17 @@ struct ContentView: View {
                             result: result,
                             exportedFileName: exportedFileName,
                             exportNotice: nil,
+                            isSavedInAppDocuments: viewModel.isSavedInAppDocuments,
+                            savedToAppDocumentsBanner: viewModel.savedToAppDocumentsBanner,
+                            existingAppDocumentsFileExists: viewModel.existingAppDocumentsFileExists,
+                            isSavingToAppDocuments: viewModel.isSavingToAppDocuments,
+                            availableDirectInstallers: viewModel.availableDirectInstallers,
+                            directInstallNotice: viewModel.directInstallNotice,
+                            isStartingDirectInstall: viewModel.isStartingDirectInstall,
+                            onDirectInstall: { viewModel.sendToDirectInstaller($0) },
                             onExport: { viewModel.presentExporter() },
+                            onSaveToAppDocuments: { viewModel.saveToAppDocumentsOverwriting() },
+                            onShare: { viewModel.presentShareSheet() },
                             onDeleteAndFreeSpace: { viewModel.deleteLocalOutputAndFreeSpace() },
                             onSelectAnother: { viewModel.returnToHomeKeepingOutput() }
                         )
@@ -136,7 +158,7 @@ struct ContentView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(AppBackgroundView())
-            .navigationTitle("方舟补丁工具")
+            .navigationTitle("AKPatcher")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -156,11 +178,30 @@ struct ContentView: View {
             .sheet(isPresented: $isShowingQuickGuide) {
                 QuickGuideSheet()
             }
+            .fullScreenCover(item: $viewModel.activeIconCropper) { session in
+                IconCropperSheet(
+                    session: session,
+                    onCancel: { viewModel.cancelIconCropper() },
+                    onConfirm: { pngData, sourceData, overlayBadge in
+                        viewModel.commitCroppedCustomIcon(
+                            pngData: pngData,
+                            sourceData: sourceData,
+                            overlayBiliBadge: overlayBadge
+                        )
+                    }
+                )
+            }
             .onOpenURL { url in
                 viewModel.handleIncomingOpenURL(url)
             }
             .task {
                 viewModel.performStartupSetup()
+            }
+            .onChange(of: scenePhase) { newPhase in
+                if newPhase == .active {
+                    viewModel.refreshAvailableDirectInstallers()
+                    viewModel.refreshExistingAppDocumentsStatus()
+                }
             }
             .task(id: canCheckForUpdates) {
                 if canCheckForUpdates {
@@ -212,11 +253,11 @@ struct ContentView: View {
     }
 
     private var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.2.3"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.0"
     }
 
     private var appVersionSummary: String {
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "21"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "22"
         return "\(appVersion) (Build \(build))"
     }
 

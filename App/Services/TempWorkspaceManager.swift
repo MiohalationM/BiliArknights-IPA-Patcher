@@ -29,9 +29,22 @@ enum TempWorkspaceManager {
         return base.appendingPathComponent(pendingExportsFolder, isDirectory: true)
     }
 
+    static var appDocumentsRootURL: URL? {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+    }
+
     static var documentsInboxRootURL: URL? {
-        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("Inbox", isDirectory: true)
+        appDocumentsRootURL?.appendingPathComponent("Inbox", isDirectory: true)
+    }
+
+    static func appDocumentsExistingFileURL(named fileName: String) -> URL? {
+        guard let docs = appDocumentsRootURL else { return nil }
+        let candidate = docs.appendingPathComponent(fileName, isDirectory: false)
+        guard candidate.deletingLastPathComponent().standardizedFileURL == docs.standardizedFileURL,
+              FileManager.default.fileExists(atPath: candidate.path) else {
+            return nil
+        }
+        return candidate
     }
 
     // MARK: - Transient Working Sessions (`.partial` & `tmp/*-Inbox`)
@@ -151,24 +164,7 @@ enum TempWorkspaceManager {
             movedIPA = true
             excludeFromBackup(destinationIPA)
 
-            let updatedResult = PatchExecutionResult(
-                outputURL: destinationIPA,
-                suggestedExportFilename: result.suggestedExportFilename,
-                hostProfile: result.hostProfile,
-                revision: result.revision,
-                outputBytes: result.outputBytes,
-                preservedSourceFiles: result.preservedSourceFiles,
-                modifiedEntries: result.modifiedEntries,
-                addedEntries: result.addedEntries,
-                removedEntries: result.removedEntries,
-                zipCRCVerified: result.zipCRCVerified,
-                durationSeconds: result.durationSeconds,
-                adaptationMode: result.adaptationMode,
-                appliedCustomBiliIcons: result.appliedCustomBiliIcons,
-                outputBundleID: result.outputBundleID,
-                profileDisplayName: result.profileDisplayName,
-                generatedRuntimeProfile: result.generatedRuntimeProfile
-            )
+            let updatedResult = rebindingOutputURL(result, to: destinationIPA)
 
             let record = PendingExportRecord(
                 sessionID: sessionID,
@@ -239,24 +235,7 @@ enum TempWorkspaceManager {
                 staleOrCorruptDirs.append(dir)
                 continue
             }
-            let reboundResult = PatchExecutionResult(
-                outputURL: resolvedIPA,
-                suggestedExportFilename: decoded.result.suggestedExportFilename,
-                hostProfile: decoded.result.hostProfile,
-                revision: decoded.result.revision,
-                outputBytes: decoded.result.outputBytes,
-                preservedSourceFiles: decoded.result.preservedSourceFiles,
-                modifiedEntries: decoded.result.modifiedEntries,
-                addedEntries: decoded.result.addedEntries,
-                removedEntries: decoded.result.removedEntries,
-                zipCRCVerified: decoded.result.zipCRCVerified,
-                durationSeconds: decoded.result.durationSeconds,
-                adaptationMode: decoded.result.adaptationMode,
-                appliedCustomBiliIcons: decoded.result.appliedCustomBiliIcons,
-                outputBundleID: decoded.result.outputBundleID,
-                profileDisplayName: decoded.result.profileDisplayName,
-                generatedRuntimeProfile: decoded.result.generatedRuntimeProfile
-            )
+            let reboundResult = rebindingOutputURL(decoded.result, to: resolvedIPA)
             let reboundRecord = PendingExportRecord(
                 sessionID: decoded.sessionID,
                 ipaFileName: decoded.ipaFileName,
@@ -282,6 +261,57 @@ enum TempWorkspaceManager {
         }
 
         return newest.record
+    }
+
+    /// Atomically moves or replaces the finished IPA into the app's visible `Documents/` folder
+    /// (`我的 iPhone → AKPatcher`), excludes it from iCloud backup, and deletes the temporary
+    /// `PendingExports` session so zero extra storage is retained.
+    static func saveOrOverwriteInAppDocuments(
+        result: PatchExecutionResult,
+        pendingRecord: PendingExportRecord?
+    ) throws -> (savedURL: URL, replacedExisting: Bool, updatedResult: PatchExecutionResult) {
+        let fm = FileManager.default
+        guard let docsDir = appDocumentsRootURL else {
+            throw PatchError.ioFailure("无法定位应用「文件」目录。")
+        }
+        try fm.createDirectory(at: docsDir, withIntermediateDirectories: true)
+
+        let destination = docsDir.appendingPathComponent(result.suggestedExportFilename, isDirectory: false)
+        guard destination.deletingLastPathComponent().standardizedFileURL == docsDir.standardizedFileURL else {
+            throw PatchError.ioFailure("输出文件名包含非法路径层级：\(result.suggestedExportFilename)")
+        }
+
+        if result.outputURL.standardizedFileURL == destination.standardizedFileURL {
+            excludeFromBackup(destination)
+            return (destination, false, result)
+        }
+
+        let sourceDir = result.outputURL.deletingLastPathComponent()
+        let existedBefore = fm.fileExists(atPath: destination.path)
+        let finalURL: URL
+        if existedBefore {
+            finalURL = try fm.replaceItemAt(
+                destination,
+                withItemAt: result.outputURL,
+                backupItemName: nil,
+                options: []
+            ) ?? destination
+        } else {
+            try fm.moveItem(at: result.outputURL, to: destination)
+            finalURL = destination
+        }
+        excludeFromBackup(finalURL)
+
+        // Remove the emptied PendingExports session directory immediately to free all transient bookkeeping.
+        if let pendingRecord {
+            let sessionDir = pendingExportsRootURL.appendingPathComponent(pendingRecord.sessionID, isDirectory: true)
+            try? fm.removeItem(at: sessionDir)
+        } else if sourceDir.standardizedFileURL.path.hasPrefix(pendingExportsRootURL.standardizedFileURL.path + "/") {
+            try? fm.removeItem(at: sourceDir)
+        }
+
+        let updatedResult = rebindingOutputURL(result, to: finalURL)
+        return (finalURL, existedBefore, updatedResult)
     }
 
     // MARK: - Explicit Manual Cleanup & Cache Accounting
@@ -319,6 +349,35 @@ enum TempWorkspaceManager {
     }
 
     // MARK: - Helpers
+
+    private static func rebindingOutputURL(
+        _ result: PatchExecutionResult,
+        to newURL: URL
+    ) -> PatchExecutionResult {
+        PatchExecutionResult(
+            outputURL: newURL,
+            suggestedExportFilename: result.suggestedExportFilename,
+            hostProfile: result.hostProfile,
+            revision: result.revision,
+            outputBytes: result.outputBytes,
+            preservedSourceFiles: result.preservedSourceFiles,
+            modifiedEntries: result.modifiedEntries,
+            addedEntries: result.addedEntries,
+            removedEntries: result.removedEntries,
+            zipCRCVerified: result.zipCRCVerified,
+            durationSeconds: result.durationSeconds,
+            adaptationMode: result.adaptationMode,
+            appliedCustomBiliIcons: result.appliedCustomBiliIcons,
+            outputBundleID: result.outputBundleID,
+            profileDisplayName: result.profileDisplayName,
+            generatedRuntimeProfile: result.generatedRuntimeProfile,
+            iconMode: result.iconMode,
+            outputDisplayName: result.outputDisplayName,
+            enabledIPadMultitasking: result.enabledIPadMultitasking,
+            isRepatchOfSelfPatchedIPA: result.isRepatchOfSelfPatchedIPA,
+            previousPackagingRevision: result.previousPackagingRevision
+        )
+    }
 
     private static func writeMetadata(_ record: PendingExportRecord, in dir: URL) throws {
         let metaURL = dir.appendingPathComponent(metadataFileName)

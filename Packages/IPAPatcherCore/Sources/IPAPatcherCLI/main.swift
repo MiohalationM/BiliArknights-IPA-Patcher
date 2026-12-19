@@ -106,7 +106,7 @@ enum CLICommand {
 
             case "patch":
                 guard args.count >= 3 else {
-                    fputs("Usage: ipa-patcher-cli patch <input-ipa> <output-dir> [--bundle-id <id>] [--sideloadly-compatibility] [--original-icon] [--profile <path>] [--no-auto] [--force]\n", stderr)
+                    fputs("Usage: ipa-patcher-cli patch <input-ipa> <output-dir> [--bundle-id <id>] [--display-name <name>] [--original-icon | --custom-icon <image-path> [--custom-icon-badge]] [--ipad-multitasking] [--sideloadly-compatibility] [--profile <path>] [--no-auto] [--force]\n", stderr)
                     return 2
                 }
                 let engine = try IPAPatcherEngine.builtInDefault()
@@ -141,9 +141,15 @@ enum CLICommand {
                     preloadedKit: matchedPreloaded,
                     overwriteExistingOutput: parsed.overwriteExisting
                 )
-                print("SUCCESS [\(result.adaptationMode.rawValue) | icon=\(result.appliedCustomBiliIcons ? "bili" : "orig")]: \(result.outputURL.path)")
+                print("SUCCESS [\(result.adaptationMode.rawValue) | icon=\(result.iconMode.rawValue)]: \(result.outputURL.path)")
                 print("Size: \(result.outputBytes) bytes")
                 print("Bundle ID: \(result.outputBundleID)")
+                if let displayName = result.outputDisplayName {
+                    print("Display Name: \(displayName)")
+                }
+                if result.enabledIPadMultitasking {
+                    print("iPad Multitasking: enabled")
+                }
                 print("Preserved: \(result.preservedSourceFiles), Modified: \(result.modifiedEntries.count), Added: \(result.addedEntries.count), Removed: \(result.removedEntries.count)")
                 return 0
 
@@ -170,6 +176,25 @@ enum CLICommand {
             let f = flags[idx]
             if f == "--original-icon" {
                 parsed.options.applyCustomBiliIcons = false
+                parsed.options.customIconImageData = nil
+            } else if f == "--custom-icon" {
+                guard idx + 1 < flags.count else {
+                    throw PatchError.invalidCustomIcon("参数 --custom-icon 缺少图片路径")
+                }
+                let imgData = try Data(contentsOf: URL(fileURLWithPath: flags[idx + 1]))
+                try AppIconGenerator.validateImageData(imgData)
+                parsed.options.customIconImageData = imgData
+                idx += 1
+            } else if f == "--custom-icon-badge" {
+                parsed.options.overlayBiliBadgeOnCustomIcon = true
+            } else if f == "--display-name" {
+                guard idx + 1 < flags.count, PatchOptions.isValidCustomDisplayName(flags[idx + 1]) else {
+                    throw PatchError.invalidCustomDisplayName
+                }
+                idx += 1
+                parsed.options.customDisplayName = flags[idx]
+            } else if f == "--ipad-multitasking" {
+                parsed.options.enableIPadMultitasking = true
             } else if f == "--sideloadly-compatibility" {
                 parsed.options.sideloadlyCompatibility = true
             } else if f == "--bundle-id" {
@@ -205,7 +230,7 @@ enum CLICommand {
               ipa-patcher-cli inspect <ipa-path>
               ipa-patcher-cli self-check <ipa-path>
               ipa-patcher-cli match <ipa-path> [--profile <json/plist>] [--no-auto]
-              ipa-patcher-cli patch <input-ipa> <output-dir> [--bundle-id <id>] [--sideloadly-compatibility] [--original-icon] [--profile <json/plist>] [--no-auto] [--force]
+              ipa-patcher-cli patch <input-ipa> <output-dir> [--bundle-id <id>] [--display-name <name>] [--original-icon | --custom-icon <image-path> [--custom-icon-badge]] [--ipad-multitasking] [--sideloadly-compatibility] [--profile <json/plist>] [--no-auto] [--force]
             """,
             stderr
         )

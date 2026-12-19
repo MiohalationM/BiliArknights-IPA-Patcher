@@ -73,6 +73,11 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
     public let outputBundleID: String
     public let profileDisplayName: String?
     public let generatedRuntimeProfile: RuntimeOffsetProfile?
+    public let iconMode: PatchIconMode
+    public let outputDisplayName: String?
+    public let enabledIPadMultitasking: Bool
+    public let isRepatchOfSelfPatchedIPA: Bool
+    public let previousPackagingRevision: String?
 
     public init(
         outputURL: URL,
@@ -90,7 +95,12 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         appliedCustomBiliIcons: Bool = true,
         outputBundleID: String? = nil,
         profileDisplayName: String? = nil,
-        generatedRuntimeProfile: RuntimeOffsetProfile? = nil
+        generatedRuntimeProfile: RuntimeOffsetProfile? = nil,
+        iconMode: PatchIconMode? = nil,
+        outputDisplayName: String? = nil,
+        enabledIPadMultitasking: Bool = false,
+        isRepatchOfSelfPatchedIPA: Bool = false,
+        previousPackagingRevision: String? = nil
     ) {
         self.outputURL = outputURL
         self.suggestedExportFilename = suggestedExportFilename
@@ -108,6 +118,11 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         self.outputBundleID = outputBundleID ?? hostProfile.bundleID
         self.profileDisplayName = profileDisplayName
         self.generatedRuntimeProfile = generatedRuntimeProfile
+        self.iconMode = iconMode ?? (appliedCustomBiliIcons ? .biliBadge : .original)
+        self.outputDisplayName = outputDisplayName
+        self.enabledIPadMultitasking = enabledIPadMultitasking
+        self.isRepatchOfSelfPatchedIPA = isRepatchOfSelfPatchedIPA
+        self.previousPackagingRevision = previousPackagingRevision
     }
 
     enum CodingKeys: String, CodingKey {
@@ -127,6 +142,11 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         case outputBundleID
         case profileDisplayName
         case generatedRuntimeProfile
+        case iconMode
+        case outputDisplayName
+        case enabledIPadMultitasking
+        case isRepatchOfSelfPatchedIPA
+        case previousPackagingRevision
     }
 
     public init(from decoder: Decoder) throws {
@@ -143,9 +163,15 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         self.zipCRCVerified = try c.decode(Bool.self, forKey: .zipCRCVerified)
         self.durationSeconds = try c.decode(TimeInterval.self, forKey: .durationSeconds)
         self.adaptationMode = (try? c.decodeIfPresent(AdaptationMode.self, forKey: .adaptationMode)) ?? .autoResolved
-        self.appliedCustomBiliIcons = (try? c.decodeIfPresent(Bool.self, forKey: .appliedCustomBiliIcons)) ?? true
+        let customIcons = (try? c.decodeIfPresent(Bool.self, forKey: .appliedCustomBiliIcons)) ?? true
+        self.appliedCustomBiliIcons = customIcons
         self.outputBundleID = try c.decodeIfPresent(String.self, forKey: .outputBundleID) ?? hostProfile.bundleID
         self.profileDisplayName = try? c.decodeIfPresent(String.self, forKey: .profileDisplayName)
         self.generatedRuntimeProfile = try? c.decodeIfPresent(RuntimeOffsetProfile.self, forKey: .generatedRuntimeProfile)
+        self.iconMode = (try? c.decodeIfPresent(PatchIconMode.self, forKey: .iconMode)) ?? (customIcons ? .biliBadge : .original)
+        self.outputDisplayName = try? c.decodeIfPresent(String.self, forKey: .outputDisplayName)
+        self.enabledIPadMultitasking = (try? c.decodeIfPresent(Bool.self, forKey: .enabledIPadMultitasking)) ?? false
+        self.isRepatchOfSelfPatchedIPA = (try? c.decodeIfPresent(Bool.self, forKey: .isRepatchOfSelfPatchedIPA)) ?? false
+        self.previousPackagingRevision = try? c.decodeIfPresent(String.self, forKey: .previousPackagingRevision)
     }
 }

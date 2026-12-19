@@ -17,10 +17,10 @@ struct HeroActionCard: View {
                 RhodesEmblemIcon(size: 54)
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("明日方舟 B 服补丁")
+                    Text("Arknights+ 增强补丁")
                         .font(.title3.weight(.bold))
                         .foregroundStyle(.primary)
-                    Text("全程本地离线处理 · 不会改动原游戏包")
+                    Text("官服高刷与 B 服通用 · 全程离线不改原包")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -40,7 +40,7 @@ struct HeroActionCard: View {
                     Circle()
                         .fill(Color.green)
                         .frame(width: 7, height: 7)
-                    Text("补丁就绪 · 本机自动适配官服砸壳 IPA")
+                    Text("补丁就绪 · 支持原版砸壳包或本工具修补包二次更新")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -84,7 +84,7 @@ struct HeroActionCard: View {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.quaternary)
-                stepChip(number: "2", title: "打 B 服补丁")
+                stepChip(number: "2", title: "打增强补丁")
                 Image(systemName: "chevron.right")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.quaternary)

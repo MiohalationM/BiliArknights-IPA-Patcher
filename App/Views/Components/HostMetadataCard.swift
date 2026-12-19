@@ -32,13 +32,11 @@ struct HostMetadataCard: View {
                     value: profile.isEncrypted ? "未砸壳（已加密）" : "已砸壳",
                     highlight: profile.isEncrypted ? .red : .green
                 )
-                if let probe = profile.il2cppProbe {
-                    infoRow(
-                        "安装包状态",
-                        value: probe.detectedInjectedBridge ? "已打过 B 服补丁" : "原版纯净包",
-                        highlight: probe.detectedInjectedBridge ? .orange : .green
-                    )
-                }
+                infoRow(
+                    "安装包来源",
+                    value: provenanceText,
+                    highlight: provenanceColor
+                )
                 infoRow("文件大小", value: formattedBytes(profile.sourceFileSize))
             }
 
@@ -92,6 +90,25 @@ struct HostMetadataCard: View {
         }
         .padding(18)
         .appCard(cornerRadius: 20)
+    }
+
+    private var provenanceText: String {
+        if profile.patchProvenance == .cleanOfficial,
+           profile.il2cppProbe?.detectedInjectedBridge == true {
+            return "已含未认证桥接注入"
+        }
+        return profile.patchProvenance.userFacingStatusLabel
+    }
+
+    private var provenanceColor: Color {
+        switch profile.patchProvenance {
+        case .cleanOfficial:
+            return profile.il2cppProbe?.detectedInjectedBridge == true ? .orange : .green
+        case .selfPatchedWithReceipt, .selfPatchedLegacy:
+            return AppTheme.brandCyan
+        case .foreignModified:
+            return .red
+        }
     }
 
     private func compactProbeSummary(_ probe: IL2CPPProbeSummary) -> String {

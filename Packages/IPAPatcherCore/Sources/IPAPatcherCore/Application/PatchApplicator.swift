@@ -46,14 +46,17 @@ public struct PatchApplicator: Sendable {
         build: String,
         applyCustomBiliIcons: Bool,
         sideloadlyCompatibility: Bool = false,
-        replacementBundleID: String? = nil
+        replacementBundleID: String? = nil,
+        iconMode: PatchIconMode? = nil
     ) -> String {
+        _ = (applyCustomBiliIcons, sideloadlyCompatibility, iconMode)
         let safeVer = sanitizeFilenameToken(version, fallback: "unknown")
         let safeBuild = sanitizeFilenameToken(build, fallback: "0")
-        let iconTag = applyCustomBiliIcons ? "" : "-origicon"
-        let signerTag = sideloadlyCompatibility ? "-sideloadly" : ""
         let bundleTag = replacementBundleID.map { bundleID in
             let normalizedID = bundleID.lowercased()
+            if normalizedID == PatchOptions.coexistenceBundleID.lowercased() {
+                return "-coexist"
+            }
             if PatchOptions.isValidOutputBundleID(normalizedID), normalizedID.utf8.count <= 80 {
                 return "-\(normalizedID)"
             }
@@ -61,7 +64,7 @@ public struct PatchApplicator: Sendable {
             let digest = SHA256.hash(data: Data(normalizedID.utf8)).hexString.prefix(12)
             return "-\(prefix)-\(digest)"
         } ?? ""
-        let candidate = "Arknights-\(safeVer)-b\(safeBuild)\(bundleTag)-bili\(iconTag)\(signerTag)-unsigned.ipa"
+        let candidate = "Arknights-\(safeVer)-b\(safeBuild)\(bundleTag)-bili.ipa"
         // Extra defense: enforce single path component.
         assert(!candidate.contains("/") && !candidate.contains("\\") && !candidate.contains(".."))
         return candidate
@@ -81,6 +84,10 @@ public struct PatchApplicator: Sendable {
         try Task.checkCancellation()
         if let outputBundleID = options.outputBundleID, !PatchOptions.isValidOutputBundleID(outputBundleID) {
             throw PatchError.invalidOutputBundleID
+        }
+        let normalizedDisplayName = PatchOptions.normalizedDisplayName(options.customDisplayName)
+        if let displayName = normalizedDisplayName, !PatchOptions.isValidCustomDisplayName(displayName) {
+            throw PatchError.invalidCustomDisplayName
         }
 
         // Step A: Reuse pre-verified kit overlay when supplied by the same pipeline invocation,
@@ -134,6 +141,14 @@ public struct PatchApplicator: Sendable {
             freshHostProfile = try HostInspector().inspect(session: session, options: .default)
         }
 
+        if case .foreignModified(let reason, let items) = freshHostProfile.patchProvenance {
+            throw PatchError.foreignModifiedIPA(reason: reason, items: items)
+        }
+        let isSelfRepatch = freshHostProfile.patchProvenance.isVerifiedSelfPatched
+        let previousReceipt = freshHostProfile.patchProvenance.receipt
+        let isLegacySelfRepatch = isSelfRepatch && (previousReceipt == nil)
+        let previousRevision = freshHostProfile.patchProvenance.previousRevision
+
         let matcher = CompatibilityMatcher()
         let preflightMismatches: [CompatibilityMismatch]
         switch configuration.adaptationMode {
@@ -186,11 +201,31 @@ public struct PatchApplicator: Sendable {
             )
         )
         var overlay = loadedKit.payloadOverlay
+        let iconMode = options.effectiveIconMode
 
-        if !options.applyCustomBiliIcons {
+        switch iconMode {
+        case .biliBadge:
+            break
+        case .original:
             let iconPrefix = manifest.appRoot + "ABAppIcon"
             for key in Array(overlay.keys) where key.hasPrefix(iconPrefix) && key.hasSuffix(".png") {
                 overlay.removeValue(forKey: key)
+            }
+        case .customImage:
+            let iconPrefix = manifest.appRoot + "ABAppIcon"
+            for key in Array(overlay.keys) where key.hasPrefix(iconPrefix) && key.hasSuffix(".png") {
+                overlay.removeValue(forKey: key)
+            }
+            guard let customIconData = options.customIconImageData else {
+                throw PatchError.invalidCustomIcon("缺少自定义图标图片数据")
+            }
+            let generatedIcons = try AppIconGenerator.generateIconSet(
+                from: customIconData,
+                appRoot: manifest.appRoot,
+                overlayBiliBadge: options.overlayBiliBadgeOnCustomIcon
+            )
+            for (iconPath, iconBytes) in generatedIcons {
+                overlay[iconPath] = iconBytes
             }
         }
 
@@ -206,6 +241,9 @@ public struct PatchApplicator: Sendable {
         let unityRelPath = manifest.appRoot + "Frameworks/UnityFramework.framework/UnityFramework"
         let binaryPath = dynSpec.targetBinary
         var hostModifiedPaths = Set<String>()
+        var capturedUnityUUID: String = freshHostProfile.binary(at: unityRelPath)?.primaryUUID ?? ""
+        var capturedUnityTextDigest: (size: UInt64, sha256: String)? = nil
+        var capturedUnityFrameworkSHA256: String? = previousReceipt?.unityFrameworkSHA256
 
         do {
             try Task.checkCancellation()
@@ -226,6 +264,9 @@ public struct PatchApplicator: Sendable {
             // Preflight-verify runtime offset alignment & Mach-O segment bounds for custom/auto profiles BEFORE writing output.
             if binaryPath == unityRelPath,
                let rtProfile = configuration.runtimeOffsetProfile {
+                if capturedUnityUUID.isEmpty {
+                    capturedUnityUUID = rtProfile.unityUUID
+                }
                 let offsetMismatches = MachOParser.validateRuntimeOffsets(rtProfile.il2cppOffsets, againstMachOData: raw)
                 if !offsetMismatches.isEmpty {
                     throw PatchError.incompatibleHost(
@@ -244,12 +285,20 @@ public struct PatchApplicator: Sendable {
                 }
             }
 
+            if binaryPath == unityRelPath {
+                if let prev = previousReceipt, let prevSize = prev.unityTextSize, let prevSHA = prev.unityTextSHA256 {
+                    capturedUnityTextDigest = (prevSize, prevSHA)
+                } else {
+                    capturedUnityTextDigest = MachOParser.extractPrimaryTextDigest(data: raw)
+                }
+            }
+
             // Preflight-verify optional `__TEXT.__text` digest for custom/auto profiles BEFORE injecting or writing output.
             if binaryPath == unityRelPath,
                let rtProfile = configuration.runtimeOffsetProfile,
                let expectedTextSize = rtProfile.unityTextSize,
                let expectedTextSHA = rtProfile.unityTextSHA256 {
-                let actualDigest = MachOParser.extractPrimaryTextDigest(data: raw)
+                let actualDigest = capturedUnityTextDigest ?? MachOParser.extractPrimaryTextDigest(data: raw)
                 let sizeOK = actualDigest?.size == expectedTextSize
                 let shaOK = actualDigest?.sha256 == expectedTextSHA.lowercased()
                 if !sizeOK || !shaOK {
@@ -283,13 +332,45 @@ public struct PatchApplicator: Sendable {
                 }
             }
 
-            _ = try MachODylibInjector.injectInPlace(
-                dylibLoadPath: dynSpec.dylibLoadPath,
-                into: &raw,
-                binaryPath: binaryPath
-            )
-            overlay[binaryPath] = raw
-            hostModifiedPaths.insert(binaryPath)
+            if isSelfRepatch {
+                // Verified self-patched IPA already has `@executable_path/Frameworks/ABLoginBridge.dylib`
+                // injected once into UnityFramework; preserve it as zero-copy ZIP passthrough without re-injecting.
+                let loadedPaths = try MachODylibInjector.loadedDylibPaths(in: raw, binaryPath: binaryPath)
+                let bridgeMatches = loadedPaths.filter { $0 == dynSpec.dylibLoadPath }
+                guard bridgeMatches.count == 1 else {
+                    throw PatchError.foreignModifiedIPA(
+                        reason: "二次修补校验失败：UnityFramework 中桥接加载命令数量异常",
+                        items: bridgeMatches
+                    )
+                }
+            } else {
+                _ = try MachODylibInjector.injectInPlace(
+                    dylibLoadPath: dynSpec.dylibLoadPath,
+                    into: &raw,
+                    binaryPath: binaryPath
+                )
+                overlay[binaryPath] = raw
+                hostModifiedPaths.insert(binaryPath)
+            }
+            if binaryPath == unityRelPath, capturedUnityFrameworkSHA256 == nil {
+                capturedUnityFrameworkSHA256 = SHA256.hash(data: raw).hexString
+            }
+        }
+
+        // Compute/reuse main executable SHA-256 for receipt tamper verification.
+        let mainExecutableSHA256: String
+        if let prev = previousReceipt {
+            mainExecutableSHA256 = prev.mainExecutableSHA256
+        } else {
+            let mainExecData: Data
+            do {
+                mainExecData = try sourceReader.readData(named: freshHostProfile.mainExecutablePath)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch let zipError as ZipError {
+                throw PatchError.zipFailure(zipError)
+            }
+            mainExecutableSHA256 = SHA256.hash(data: mainExecData).hexString
         }
 
         // Ensure session cache is released before repackaging.
@@ -305,22 +386,80 @@ public struct PatchApplicator: Sendable {
         )
         let effectiveRevision = configuration.effectiveRevision
         let patchedInfoPath = manifest.appRoot + "Info.plist"
+        let hostInfoData: Data
+        do {
+            hostInfoData = try sourceReader.readData(named: patchedInfoPath)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch let zipError as ZipError {
+            throw PatchError.zipFailure(zipError)
+        }
+        let originalHostInfoDict = (try? PropertyListSerialization.propertyList(
+            from: hostInfoData, options: [], format: nil
+        )) as? [String: Any] ?? [:]
+
         if overlay[patchedInfoPath] == nil {
-            let hostInfoData: Data
+            overlay[patchedInfoPath] = try HostInfoPlistPatcher.patch(
+                hostInfoPlistData: hostInfoData,
+                revision: effectiveRevision,
+                expectedBundleID: manifest.bundleID,
+                sourceBundleID: freshHostProfile.bundleID,
+                applyCustomBiliIcons: iconMode != .original,
+                customDisplayName: normalizedDisplayName,
+                enableIPadMultitasking: options.enableIPadMultitasking,
+                previousReceipt: previousReceipt,
+                isLegacySelfRepatch: isLegacySelfRepatch
+            )
+        }
+
+        // Capture/rewrite/restore localized `*.lproj/InfoPlist.strings`.
+        var capturedOriginalLocalizedStrings = previousReceipt?.originalLocalizedInfoPlistStrings ?? [:]
+        for path in sourceReader.entryNames where path.hasPrefix(manifest.appRoot) && !Self.shouldStripEntry(path) {
+            let rel = String(path.dropFirst(manifest.appRoot.count))
+            let parts = rel.split(separator: "/")
+            guard parts.count == 2,
+                  parts[0].hasSuffix(".lproj"),
+                  parts[1] == "InfoPlist.strings" else {
+                continue
+            }
+            try Task.checkCancellation()
+            let stringsData: Data
             do {
-                hostInfoData = try sourceReader.readData(named: patchedInfoPath)
+                stringsData = try overlay[path] ?? sourceReader.readData(named: path)
             } catch is CancellationError {
                 throw CancellationError()
             } catch let zipError as ZipError {
                 throw PatchError.zipFailure(zipError)
             }
-            overlay[patchedInfoPath] = try HostInfoPlistPatcher.patch(
-                hostInfoPlistData: hostInfoData,
-                revision: effectiveRevision,
-                expectedBundleID: manifest.bundleID,
-                applyCustomBiliIcons: options.applyCustomBiliIcons
-            )
+            if previousReceipt == nil {
+                if isLegacySelfRepatch {
+                    capturedOriginalLocalizedStrings[rel] = (try HostInfoPlistPatcher.rewriteLocalizedDisplayName(
+                        in: stringsData,
+                        displayName: "明日方舟"
+                    )) ?? stringsData
+                } else {
+                    capturedOriginalLocalizedStrings[rel] = stringsData
+                }
+            }
+            if let displayName = normalizedDisplayName {
+                if let rewritten = try HostInfoPlistPatcher.rewriteLocalizedDisplayName(
+                    in: stringsData,
+                    displayName: displayName
+                ) {
+                    overlay[path] = rewritten
+                }
+            } else if let originalBytes = previousReceipt?.originalLocalizedInfoPlistStrings[rel] {
+                overlay[path] = originalBytes
+            } else if isSelfRepatch {
+                if let restored = try HostInfoPlistPatcher.rewriteLocalizedDisplayName(
+                    in: stringsData,
+                    displayName: "明日方舟"
+                ) {
+                    overlay[path] = restored
+                }
+            }
         }
+
         guard let patchedInfoData = overlay[patchedInfoPath] else {
             throw PatchError.invalidPatchedMetadata("缺少补丁后的 \(patchedInfoPath)")
         }
@@ -332,8 +471,11 @@ public struct PatchApplicator: Sendable {
         }
         let outputBundleID = options.outputBundleID ?? manifest.bundleID
         let changesBundleID = outputBundleID != manifest.bundleID
+        let sourceBundleIDDiffersFromOutput = freshHostProfile.bundleID != outputBundleID
         if changesBundleID {
             patchedInfo["CFBundleIdentifier"] = outputBundleID
+        }
+        if sourceBundleIDDiffersFromOutput {
             for path in sourceReader.entryNames where path.hasPrefix(manifest.appRoot) && path != patchedInfoPath && !Self.shouldStripEntry(path) {
                 guard path.hasSuffix(".appex/Info.plist") || path.hasSuffix(".app/Info.plist") else { continue }
                 try Task.checkCancellation()
@@ -344,7 +486,7 @@ public struct PatchApplicator: Sendable {
                     throw PatchError.zipFailure(zipError)
                 }
                 if let rewritten = try HostInfoPlistPatcher.rewriteEmbeddedBundleIDs(
-                    in: nestedData, originalBundleID: manifest.bundleID, outputBundleID: outputBundleID
+                    in: nestedData, originalBundleID: freshHostProfile.bundleID, outputBundleID: outputBundleID
                 ) {
                     overlay[path] = rewritten
                 }
@@ -360,6 +502,130 @@ public struct PatchApplicator: Sendable {
                 )
             } catch {
                 throw PatchError.invalidPatchedMetadata("序列化补丁后 Info.plist 失败：\(error.localizedDescription)")
+            }
+        }
+
+        // Persist compact `ABPatchReceipt.plist` so future re-patching is 100% lossless and tamper-checked.
+        let receiptPath = manifest.appRoot + PatchReceipt.fileName
+        let patchOwnedOverlayEntries = overlay.keys.filter { key in
+            key != patchedInfoPath
+                && key != unityRelPath
+                && !key.hasSuffix("/InfoPlist.strings")
+                && !key.hasSuffix(".appex/Info.plist")
+                && !key.hasSuffix(".app/Info.plist")
+        }.sorted() + [receiptPath]
+
+        let capturedFrameworkNames = previousReceipt?.originalFrameworkNames
+            ?? HostProvenanceAuditor.embeddedFrameworkNames(
+                entryNames: sourceReader.entryNames,
+                appRoot: manifest.appRoot
+            )
+
+        let newReceipt: PatchReceipt
+        if let prev = previousReceipt {
+            newReceipt = PatchReceipt(
+                originalBundleID: prev.originalBundleID,
+                originalDisplayName: prev.originalDisplayName,
+                originalBundleName: prev.originalBundleName,
+                originalBundleIconsPlistData: prev.originalBundleIconsPlistData,
+                originalBundleIconsIPadPlistData: prev.originalBundleIconsIPadPlistData,
+                originalLocalizedInfoPlistStrings: prev.originalLocalizedInfoPlistStrings,
+                originalHasUIRequiresFullScreenKey: prev.originalHasUIRequiresFullScreenKey,
+                originalUIRequiresFullScreen: prev.originalUIRequiresFullScreen,
+                originalIPadOrientations: prev.originalIPadOrientations,
+                unityUUID: prev.unityUUID,
+                unityTextSize: prev.unityTextSize,
+                unityTextSHA256: prev.unityTextSHA256,
+                unityFrameworkSHA256: capturedUnityFrameworkSHA256,
+                mainExecutableSHA256: prev.mainExecutableSHA256,
+                originalFrameworkNames: capturedFrameworkNames,
+                kitRevision: effectiveRevision,
+                addedOverlayEntries: Array(Set(patchOwnedOverlayEntries)).sorted(),
+                appliedIconMode: iconMode,
+                appliedOutputBundleID: outputBundleID,
+                appliedDisplayName: normalizedDisplayName,
+                appliedIPadMultitasking: options.enableIPadMultitasking,
+                appliedSideloadlyCompatibility: options.sideloadlyCompatibility
+            )
+        } else {
+            let fallbackOrigIcons: [String: Any] = [
+                "CFBundlePrimaryIcon": [
+                    "CFBundleIconName": "AppIcon",
+                    "CFBundleIconFiles": ["AppIcon60x60"],
+                ]
+            ]
+            let fallbackOrigIconsIPad: [String: Any] = [
+                "CFBundlePrimaryIcon": [
+                    "CFBundleIconName": "AppIcon",
+                    "CFBundleIconFiles": ["AppIcon60x60", "AppIcon76x76"],
+                ]
+            ]
+            let origIconsObj: Any? = {
+                if let existing = originalHostInfoDict["CFBundleIcons"] {
+                    if isLegacySelfRepatch && HostInfoPlistPatcher.iconDictReferencesABAppIcon(existing) {
+                        return fallbackOrigIcons
+                    }
+                    return existing
+                }
+                return isLegacySelfRepatch ? fallbackOrigIcons : nil
+            }()
+            let origIconsIPadObj: Any? = {
+                if let existing = originalHostInfoDict["CFBundleIcons~ipad"] {
+                    if isLegacySelfRepatch && HostInfoPlistPatcher.iconDictReferencesABAppIcon(existing) {
+                        return fallbackOrigIconsIPad
+                    }
+                    return existing
+                }
+                return isLegacySelfRepatch ? fallbackOrigIconsIPad : nil
+            }()
+            let origIconsData: Data? = origIconsObj.flatMap {
+                try? PropertyListSerialization.data(fromPropertyList: $0, format: .binary, options: 0)
+            }
+            let origIconsIPadData: Data? = origIconsIPadObj.flatMap {
+                try? PropertyListSerialization.data(fromPropertyList: $0, format: .binary, options: 0)
+            }
+            let origHasFullScreen = isLegacySelfRepatch ? true : (originalHostInfoDict["UIRequiresFullScreen"] != nil)
+            let origFullScreen: Bool? = isLegacySelfRepatch ? true : (origHasFullScreen ? (originalHostInfoDict["UIRequiresFullScreen"] as? Bool) : nil)
+            let origIPadOrients = !isLegacySelfRepatch ? (originalHostInfoDict["UISupportedInterfaceOrientations~ipad"] as? [String]) : nil
+            newReceipt = PatchReceipt(
+                originalBundleID: manifest.bundleID,
+                originalDisplayName: isLegacySelfRepatch ? nil : (originalHostInfoDict["CFBundleDisplayName"] as? String),
+                originalBundleName: isLegacySelfRepatch ? "明日方舟" : (originalHostInfoDict["CFBundleName"] as? String),
+                originalBundleIconsPlistData: origIconsData,
+                originalBundleIconsIPadPlistData: origIconsIPadData,
+                originalLocalizedInfoPlistStrings: capturedOriginalLocalizedStrings,
+                originalHasUIRequiresFullScreenKey: origHasFullScreen,
+                originalUIRequiresFullScreen: origFullScreen,
+                originalIPadOrientations: origIPadOrients,
+                unityUUID: capturedUnityUUID,
+                unityTextSize: capturedUnityTextDigest?.size,
+                unityTextSHA256: capturedUnityTextDigest?.sha256,
+                unityFrameworkSHA256: capturedUnityFrameworkSHA256,
+                mainExecutableSHA256: mainExecutableSHA256,
+                originalFrameworkNames: capturedFrameworkNames,
+                kitRevision: effectiveRevision,
+                addedOverlayEntries: Array(Set(patchOwnedOverlayEntries)).sorted(),
+                appliedIconMode: iconMode,
+                appliedOutputBundleID: outputBundleID,
+                appliedDisplayName: normalizedDisplayName,
+                appliedIPadMultitasking: options.enableIPadMultitasking,
+                appliedSideloadlyCompatibility: options.sideloadlyCompatibility
+            )
+        }
+        overlay[receiptPath] = try newReceipt.encodeToBinaryPlistData()
+
+        // When re-patching our own IPA, prune obsolete files from the prior patch that are not in the new overlay.
+        var entriesToStripForRepatch = Set<String>()
+        if isSelfRepatch {
+            let iconPrefix = manifest.appRoot + "ABAppIcon"
+            let legacyCarrierPath = manifest.appRoot + "Frameworks/ABSDKRecovered.dylib"
+            let previousAddedSet = Set(previousReceipt?.addedOverlayEntries ?? [])
+            for name in sourceReader.entryNames where overlay[name] == nil {
+                if (name.hasPrefix(iconPrefix) && name.hasSuffix(".png"))
+                    || name == legacyCarrierPath
+                    || previousAddedSet.contains(name) {
+                    entriesToStripForRepatch.insert(name)
+                }
             }
         }
 
@@ -383,9 +649,10 @@ public struct PatchApplicator: Sendable {
         let suggestedFilename = Self.makeSafeExportFilename(
             version: freshHostProfile.version,
             build: freshHostProfile.build,
-            applyCustomBiliIcons: options.applyCustomBiliIcons,
+            applyCustomBiliIcons: iconMode != .original,
             sideloadlyCompatibility: options.sideloadlyCompatibility,
-            replacementBundleID: changesBundleID ? outputBundleID : nil
+            replacementBundleID: changesBundleID ? outputBundleID : nil,
+            iconMode: iconMode
         )
         let finalURL = workingDirectory.appendingPathComponent(suggestedFilename, isDirectory: false)
         guard finalURL.deletingLastPathComponent().standardizedFileURL == workingDirectory.standardizedFileURL else {
@@ -432,7 +699,7 @@ public struct PatchApplicator: Sendable {
         do {
             let sourceEntries = sourceReader.entries
             let totalBytesToCopy: UInt64 = sourceEntries.reduce(UInt64(0)) { acc, entry in
-                if Self.shouldStripEntry(entry.name) { return acc }
+                if Self.shouldStripEntry(entry.name) || entriesToStripForRepatch.contains(entry.name) { return acc }
                 if let overlayData = overlay[entry.name] { return acc &+ UInt64(overlayData.count) }
                 return acc &+ entry.compressedSize
             } &+ overlay.reduce(UInt64(0)) { acc, kv in
@@ -447,7 +714,7 @@ public struct PatchApplicator: Sendable {
                 try Task.checkCancellation()
                 let name = original.name
 
-                if Self.shouldStripEntry(name) {
+                if Self.shouldStripEntry(name) || entriesToStripForRepatch.contains(name) {
                     removedEntries.append(name)
                     processedCount += 1
                     continue
@@ -674,10 +941,15 @@ public struct PatchApplicator: Sendable {
                 zipCRCVerified: true,
                 durationSeconds: Date().timeIntervalSince(startTime),
                 adaptationMode: configuration.adaptationMode,
-                appliedCustomBiliIcons: options.applyCustomBiliIcons,
+                appliedCustomBiliIcons: iconMode != .original,
                 outputBundleID: outputBundleID,
                 profileDisplayName: configuration.runtimeOffsetProfile?.name,
-                generatedRuntimeProfile: configuration.adaptationMode == .autoResolved ? configuration.runtimeOffsetProfile : nil
+                generatedRuntimeProfile: configuration.adaptationMode == .autoResolved ? configuration.runtimeOffsetProfile : nil,
+                iconMode: iconMode,
+                outputDisplayName: normalizedDisplayName,
+                enabledIPadMultitasking: options.enableIPadMultitasking,
+                isRepatchOfSelfPatchedIPA: isSelfRepatch,
+                previousPackagingRevision: previousRevision
             )
         } catch is CancellationError {
             writer.abortAndRemove()

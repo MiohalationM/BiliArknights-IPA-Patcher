@@ -1,5 +1,8 @@
+import Combine
 import Foundation
 import IPAPatcherCore
+import PhotosUI
+import SwiftUI
 import UIKit
 
 enum SystemExportResult: Sendable {
@@ -8,72 +11,32 @@ enum SystemExportResult: Sendable {
     case failed(String)
 }
 
-enum OutputBundleIDMode: String, CaseIterable {
-    case original
-    case coexist
-    case custom
-
-    var title: String {
-        switch self {
-        case .original: "保留原包名"
-        case .coexist: "与官服共存"
-        case .custom: "手动填写"
-        }
-    }
-}
-
 @MainActor
 final class PatchPipelineViewModel: ObservableObject {
-    private static let iconPrefKey = "ArknightsPatcher.applyCustomBiliIcons"
-    private static let bundleIDModeKey = "ArknightsPatcher.outputBundleIDMode"
-    private static let customBundleIDKey = "ArknightsPatcher.customOutputBundleID"
-    private static let sideloadlyCompatibilityKey = "ArknightsPatcher.sideloadlyCompatibility"
-
     @Published var state: PatchSessionState = .idle
 
-    // User preference (persisted in UserDefaults)
-    @Published var applyCustomBiliIcons: Bool {
-        didSet { UserDefaults.standard.set(applyCustomBiliIcons, forKey: Self.iconPrefKey) }
-    }
+    let presetStore: PackagingPresetStore
+    private var presetStoreCancellable: AnyCancellable?
 
-    @Published var outputBundleIDMode: OutputBundleIDMode {
-        didSet {
-            UserDefaults.standard.set(outputBundleIDMode.rawValue, forKey: Self.bundleIDModeKey)
-            clearInvalidBundleIDNoticeIfResolved()
-        }
-    }
+    @Published var customIconErrorNotice: String?
+    @Published private(set) var isProcessingCustomIcon: Bool = false
+    @Published var activeIconCropper: IconCropperSession?
 
-    @Published var customOutputBundleID: String {
-        didSet {
-            UserDefaults.standard.set(customOutputBundleID, forKey: Self.customBundleIDKey)
-            clearInvalidBundleIDNoticeIfResolved()
-        }
-    }
-
-    @Published var sideloadlyCompatibility: Bool {
-        didSet { UserDefaults.standard.set(sideloadlyCompatibility, forKey: Self.sideloadlyCompatibilityKey) }
+    var activePreset: PackagingPreset {
+        presetStore.activePreset
     }
 
     var canStartPatch: Bool {
-        outputBundleIDMode != .custom || PatchOptions.isValidOutputBundleID(trimmedCustomBundleID)
-    }
-
-    private var trimmedCustomBundleID: String {
-        customOutputBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let preset = activePreset
+        guard preset.isBundleIDValid, preset.isDisplayNameValid else { return false }
+        if preset.iconMode == .customImage && (isProcessingCustomIcon || presetStore.customIconData(for: preset) == nil) {
+            return false
+        }
+        return true
     }
 
     var currentPatchOptions: PatchOptions {
-        let outputBundleID: String?
-        switch outputBundleIDMode {
-        case .coexist: outputBundleID = PatchOptions.coexistenceBundleID
-        case .original: outputBundleID = nil
-        case .custom: outputBundleID = trimmedCustomBundleID
-        }
-        return PatchOptions(
-            applyCustomBiliIcons: applyCustomBiliIcons,
-            outputBundleID: outputBundleID,
-            sideloadlyCompatibility: sideloadlyCompatibility
-        )
+        presetStore.buildPatchOptions(for: activePreset)
     }
 
     // Built-in base kit state
@@ -88,25 +51,47 @@ final class PatchPipelineViewModel: ObservableObject {
     @Published private(set) var isClearingCache: Bool = false
     @Published private var activePendingRecord: PendingExportRecord?
 
+    // Direct installer handoff & App Documents overwrite export state
+    @Published private(set) var availableDirectInstallers: [DirectInstallerTarget] = []
+    @Published private(set) var directInstallNotice: String?
+    @Published private(set) var isStartingDirectInstall: Bool = false
+    @Published private(set) var isSavedInAppDocuments: Bool = false
+    @Published private(set) var savedToAppDocumentsBanner: String?
+    @Published private(set) var existingAppDocumentsFileExists: Bool = false
+    @Published private(set) var isSavingToAppDocuments: Bool = false
+
     private let documentPickerPresenter = SystemDocumentPickerPresenter()
+    private let localInstallServer = LocalInstallServer()
     private var hasPerformedStartup: Bool = false
-    private var isShowingInvalidBundleIDNotice: Bool = false
+    private var isShowingInvalidPresetNotice: Bool = false
     private var startupCleanupTask: Task<Void, Never>?
     private var activeTask: Task<Void, Never>?
+    private var customIconTask: Task<Void, Never>?
+    private var customIconRequestID: UInt64 = 0
+    private var lastObservedPresetID: String
+    private var lastObservedIconMode: PatchIconMode
     private var currentTransientDirectory: URL?
     private var activeSourceURL: URL?
     private var activeBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
+    private var directInstallBackgroundTaskID: UIBackgroundTaskIdentifier = .invalid
 
-    init() {
-        let defaults = UserDefaults.standard
-        self.outputBundleIDMode = defaults.string(forKey: Self.bundleIDModeKey)
-            .flatMap(OutputBundleIDMode.init(rawValue:)) ?? .original
-        self.customOutputBundleID = defaults.string(forKey: Self.customBundleIDKey) ?? ""
-        self.sideloadlyCompatibility = defaults.bool(forKey: Self.sideloadlyCompatibilityKey)
-        if defaults.object(forKey: Self.iconPrefKey) != nil {
-            self.applyCustomBiliIcons = defaults.bool(forKey: Self.iconPrefKey)
-        } else {
-            self.applyCustomBiliIcons = true
+    init(presetStore: PackagingPresetStore? = nil) {
+        let resolvedStore = presetStore ?? PackagingPresetStore()
+        self.presetStore = resolvedStore
+        self.lastObservedPresetID = resolvedStore.activePresetID
+        self.lastObservedIconMode = resolvedStore.activePreset.iconMode
+
+        self.localInstallServer.onStop = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.endDirectInstallBackgroundTask()
+            }
+        }
+
+        self.presetStoreCancellable = resolvedStore.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+            Task { @MainActor [weak self] in
+                self?.handlePresetStoreDidChange()
+            }
         }
     }
 
@@ -129,6 +114,11 @@ final class PatchPipelineViewModel: ObservableObject {
 
         if let restored = TempWorkspaceManager.loadPendingExport() {
             activePendingRecord = restored
+            isSavedInAppDocuments = false
+            savedToAppDocumentsBanner = nil
+            existingAppDocumentsFileExists = TempWorkspaceManager.appDocumentsExistingFileURL(
+                named: restored.result.suggestedExportFilename
+            ) != nil
             if isCurrentlyIdle {
                 if let exportedName = restored.exportedFileName {
                     state = .exported(result: restored.result, exportedFileName: exportedName)
@@ -154,6 +144,217 @@ final class PatchPipelineViewModel: ObservableObject {
             }
         }
         verifyBuiltInKitInBackground()
+        refreshAvailableDirectInstallers()
+    }
+
+    func refreshAvailableDirectInstallers() {
+        availableDirectInstallers = DirectInstallerTarget.detectedNonSystemTargets()
+    }
+
+    func refreshExistingAppDocumentsStatus() {
+        guard !isSavedInAppDocuments, let result = state.exportableResult else { return }
+        existingAppDocumentsFileExists = TempWorkspaceManager.appDocumentsExistingFileURL(
+            named: result.suggestedExportFilename
+        ) != nil
+    }
+
+    func reportCustomIconError(_ message: String) {
+        customIconErrorNotice = message
+    }
+
+    func importCustomIcon(from photoItem: PhotosPickerItem) {
+        guard !state.isProcessing else { return }
+        customIconTask?.cancel()
+        customIconRequestID &+= 1
+        let requestID = customIconRequestID
+        let targetPresetID = activePreset.id
+        let initialBadge = activePreset.overlayBiliBadgeOnCustomIcon
+        customIconErrorNotice = nil
+        isProcessingCustomIcon = true
+
+        customIconTask = Task { [weak viewModel = self] in
+            do {
+                guard let data = try await photoItem.loadTransferable(type: Data.self) else {
+                    await MainActor.run { [weak viewModel] in
+                        guard let viewModel, viewModel.customIconRequestID == requestID else { return }
+                        viewModel.isProcessingCustomIcon = false
+                        viewModel.customIconTask = nil
+                        viewModel.customIconErrorNotice = "未能读取所选相册图片的数据，请换一张图片或改用「从文件选图」。"
+                    }
+                    return
+                }
+                try Task.checkCancellation()
+                let decoded = try await Task.detached(priority: .userInitiated) {
+                    let uprightImage = try IconCropImageProcessor.decodeUprightImage(from: data, maxPixelSize: 4096)
+                    try Task.checkCancellation()
+                    let preservedSourceData = IconCropImageProcessor.encodePreservedSource(from: uprightImage)
+                    return (uprightImage, preservedSourceData)
+                }.value
+                await MainActor.run { [weak viewModel] in
+                    guard let viewModel, viewModel.customIconRequestID == requestID else { return }
+                    viewModel.isProcessingCustomIcon = false
+                    viewModel.customIconTask = nil
+                    guard !viewModel.state.isProcessing,
+                          viewModel.presetStore.activePresetID == targetPresetID,
+                          viewModel.presetStore.activePreset.iconMode == .customImage else { return }
+                    viewModel.activeIconCropper = IconCropperSession(
+                        image: decoded.0,
+                        sourceData: decoded.1,
+                        initialOverlayBiliBadge: initialBadge
+                    )
+                }
+            } catch is CancellationError {
+                await MainActor.run { [weak viewModel] in
+                    guard let viewModel, viewModel.customIconRequestID == requestID else { return }
+                    viewModel.isProcessingCustomIcon = false
+                    viewModel.customIconTask = nil
+                }
+            } catch {
+                await MainActor.run { [weak viewModel] in
+                    guard let viewModel, viewModel.customIconRequestID == requestID else { return }
+                    viewModel.isProcessingCustomIcon = false
+                    viewModel.customIconTask = nil
+                    viewModel.customIconErrorNotice = "读取相册图片失败：\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    func presentIconCropper(for data: Data, keepExistingSource: Bool = false) {
+        guard !state.isProcessing else { return }
+        customIconTask?.cancel()
+        customIconRequestID &+= 1
+        let requestID = customIconRequestID
+        let targetPresetID = activePreset.id
+        let initialBadge = activePreset.overlayBiliBadgeOnCustomIcon
+        customIconErrorNotice = nil
+        isProcessingCustomIcon = true
+
+        customIconTask = Task.detached(priority: .userInitiated) { [weak viewModel = self] in
+            do {
+                let uprightImage = try IconCropImageProcessor.decodeUprightImage(from: data, maxPixelSize: 4096)
+                try Task.checkCancellation()
+                let preservedSourceData: Data? = keepExistingSource
+                    ? nil
+                    : IconCropImageProcessor.encodePreservedSource(from: uprightImage)
+                await MainActor.run { [weak viewModel] in
+                    guard let viewModel, viewModel.customIconRequestID == requestID else { return }
+                    viewModel.isProcessingCustomIcon = false
+                    viewModel.customIconTask = nil
+                    guard !viewModel.state.isProcessing,
+                          viewModel.presetStore.activePresetID == targetPresetID,
+                          viewModel.presetStore.activePreset.iconMode == .customImage else { return }
+                    viewModel.activeIconCropper = IconCropperSession(
+                        image: uprightImage,
+                        sourceData: preservedSourceData,
+                        initialOverlayBiliBadge: initialBadge
+                    )
+                }
+            } catch is CancellationError {
+                await MainActor.run { [weak viewModel] in
+                    guard let viewModel, viewModel.customIconRequestID == requestID else { return }
+                    viewModel.isProcessingCustomIcon = false
+                    viewModel.customIconTask = nil
+                }
+            } catch {
+                await MainActor.run { [weak viewModel] in
+                    guard let viewModel, viewModel.customIconRequestID == requestID else { return }
+                    viewModel.isProcessingCustomIcon = false
+                    viewModel.customIconTask = nil
+                    viewModel.customIconErrorNotice = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    func reopenIconCropperForCurrentIcon() {
+        guard let data = presetStore.customIconCropSourceData(for: activePreset) else {
+            customIconErrorNotice = "未找到可裁切的源图片，请重新选择图片。"
+            return
+        }
+        presentIconCropper(for: data, keepExistingSource: true)
+    }
+
+    func commitCroppedCustomIcon(pngData: Data, sourceData: Data?, overlayBiliBadge: Bool) {
+        activeIconCropper = nil
+        do {
+            try presetStore.saveCroppedCustomIcon(
+                pngData: pngData,
+                sourceData: sourceData,
+                overlayBiliBadge: overlayBiliBadge
+            )
+            customIconErrorNotice = nil
+        } catch {
+            customIconErrorNotice = error.localizedDescription
+        }
+    }
+
+    func cancelIconCropper() {
+        activeIconCropper = nil
+    }
+
+    func importCustomIconFromFiles() {
+        guard !state.isProcessing else { return }
+        customIconErrorNotice = nil
+        documentPickerPresenter.presentImageImporter(
+            onPick: { [weak self] url in
+                guard let self else { return }
+                self.customIconTask?.cancel()
+                self.customIconRequestID &+= 1
+                let requestID = self.customIconRequestID
+                let targetPresetID = self.activePreset.id
+                let initialBadge = self.activePreset.overlayBiliBadgeOnCustomIcon
+                self.customIconErrorNotice = nil
+                self.isProcessingCustomIcon = true
+
+                self.customIconTask = Task.detached(priority: .userInitiated) { [weak viewModel = self] in
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer {
+                        if accessed { url.stopAccessingSecurityScopedResource() }
+                        TempWorkspaceManager.cleanupImportedInboxCopyIfNeeded(url)
+                    }
+                    do {
+                        let data: Data = try Self.withCoordinatedRead(at: url) { readableURL in
+                            try Data(contentsOf: readableURL)
+                        }
+                        try Task.checkCancellation()
+                        let uprightImage = try IconCropImageProcessor.decodeUprightImage(from: data, maxPixelSize: 4096)
+                        try Task.checkCancellation()
+                        let preservedSourceData = IconCropImageProcessor.encodePreservedSource(from: uprightImage)
+                        await MainActor.run { [weak viewModel] in
+                            guard let viewModel, viewModel.customIconRequestID == requestID else { return }
+                            viewModel.isProcessingCustomIcon = false
+                            viewModel.customIconTask = nil
+                            guard !viewModel.state.isProcessing,
+                                  viewModel.presetStore.activePresetID == targetPresetID,
+                                  viewModel.presetStore.activePreset.iconMode == .customImage else { return }
+                            viewModel.activeIconCropper = IconCropperSession(
+                                image: uprightImage,
+                                sourceData: preservedSourceData,
+                                initialOverlayBiliBadge: initialBadge
+                            )
+                        }
+                    } catch is CancellationError {
+                        await MainActor.run { [weak viewModel] in
+                            guard let viewModel, viewModel.customIconRequestID == requestID else { return }
+                            viewModel.isProcessingCustomIcon = false
+                            viewModel.customIconTask = nil
+                        }
+                    } catch {
+                        await MainActor.run { [weak viewModel] in
+                            guard let viewModel, viewModel.customIconRequestID == requestID else { return }
+                            viewModel.isProcessingCustomIcon = false
+                            viewModel.customIconTask = nil
+                            viewModel.customIconErrorNotice = "无法读取所选图片：\(error.localizedDescription)"
+                        }
+                    }
+                }
+            },
+            onCancel: {},
+            onPresentationFailure: { [weak self] reason in
+                self?.customIconErrorNotice = reason
+            }
+        )
     }
 
     func refreshCacheSize() {
@@ -190,10 +391,10 @@ final class PatchPipelineViewModel: ObservableObject {
     }
 
     func openFileImporter() {
-        guard !state.isProcessing, canStartPatch else { return }
+        guard !state.isProcessing, !isSavingToAppDocuments, canStartPatch else { return }
         storageNotice = nil
         incomingBusyNotice = nil
-        isShowingInvalidBundleIDNotice = false
+        isShowingInvalidPresetNotice = false
         documentPickerPresenter.presentImporter(
             onPick: { [weak self] url in
                 self?.startProcessing(sourceURL: url)
@@ -212,49 +413,92 @@ final class PatchPipelineViewModel: ObservableObject {
     }
 
     func handleIncomingOpenURL(_ url: URL) {
-        if state.isProcessing {
+        if state.isProcessing || isSavingToAppDocuments {
             TempWorkspaceManager.cleanupImportedInboxCopyIfNeeded(url)
-            isShowingInvalidBundleIDNotice = false
-            incomingBusyNotice = "当前正在处理任务，已忽略外部打开的「\(url.lastPathComponent)」，请等待完成后重试。"
+            isShowingInvalidPresetNotice = false
+            incomingBusyNotice = "当前正在处理或保存文件，已忽略外部打开的「\(url.lastPathComponent)」，请等待完成后重试。"
             refreshCacheSize()
             return
         }
         incomingBusyNotice = nil
-        isShowingInvalidBundleIDNotice = false
+        isShowingInvalidPresetNotice = false
         storageNotice = nil
         startProcessing(sourceURL: url)
     }
 
     func dismissIncomingBusyNotice() {
         incomingBusyNotice = nil
-        isShowingInvalidBundleIDNotice = false
+        isShowingInvalidPresetNotice = false
     }
 
-    private func clearInvalidBundleIDNoticeIfResolved() {
-        guard canStartPatch, isShowingInvalidBundleIDNotice else { return }
+    private func handlePresetStoreDidChange() {
+        let current = presetStore.activePreset
+        let switchedPreset = (current.id != lastObservedPresetID)
+        let leftCustomIconMode = (lastObservedIconMode == .customImage && current.iconMode != .customImage)
+        lastObservedPresetID = current.id
+        lastObservedIconMode = current.iconMode
+
+        if switchedPreset || leftCustomIconMode {
+            customIconErrorNotice = nil
+            if isProcessingCustomIcon {
+                customIconTask?.cancel()
+                customIconTask = nil
+                customIconRequestID &+= 1
+                isProcessingCustomIcon = false
+            }
+        }
+        clearInvalidPresetNoticeIfResolved()
+    }
+
+    private func clearInvalidPresetNoticeIfResolved() {
+        guard canStartPatch, isShowingInvalidPresetNotice else { return }
         incomingBusyNotice = nil
-        isShowingInvalidBundleIDNotice = false
+        isShowingInvalidPresetNotice = false
     }
 
     func startProcessing(sourceURL: URL) {
+        guard !isSavingToAppDocuments else {
+            TempWorkspaceManager.cleanupImportedInboxCopyIfNeeded(sourceURL)
+            return
+        }
         guard canStartPatch else {
             TempWorkspaceManager.cleanupImportedInboxCopyIfNeeded(sourceURL)
-            isShowingInvalidBundleIDNotice = true
-            if state == .idle {
-                incomingBusyNotice = PatchError.invalidOutputBundleID.errorDescription
+            isShowingInvalidPresetNotice = true
+            let reason: String
+            if !activePreset.isBundleIDValid {
+                reason = PatchError.invalidOutputBundleID.errorDescription ?? "应用包名格式有误"
+            } else if !activePreset.isDisplayNameValid {
+                reason = PatchError.invalidCustomDisplayName.errorDescription ?? "桌面显示名称格式有误"
+            } else if isProcessingCustomIcon {
+                reason = "自定义图标仍在处理中，请稍候片刻后再试。"
             } else {
-                incomingBusyNotice = "已忽略外部打开的「\(sourceURL.lastPathComponent)」，请先返回首页修正「打包设置」中的应用包名。"
+                reason = "当前选择了自定义图标但尚未挑选图片，请先选择一张图片或切回默认图标。"
+            }
+            if state == .idle {
+                incomingBusyNotice = reason
+            } else {
+                incomingBusyNotice = "已忽略外部打开的「\(sourceURL.lastPathComponent)」，请先返回首页修正「打包配置」：\(reason)"
             }
             refreshCacheSize()
             return
         }
+        stopDirectInstallServer()
+        customIconTask?.cancel()
+        customIconTask = nil
+        customIconRequestID &+= 1
+        isProcessingCustomIcon = false
+        activeIconCropper = nil
         activeTask?.cancel()
         TempWorkspaceManager.removeSessionDirectory(currentTransientDirectory)
         currentTransientDirectory = nil
         activeSourceURL = sourceURL
         storageNotice = nil
         incomingBusyNotice = nil
-        isShowingInvalidBundleIDNotice = false
+        isShowingInvalidPresetNotice = false
+        isSavedInAppDocuments = false
+        savedToAppDocumentsBanner = nil
+        existingAppDocumentsFileExists = false
+        isSavingToAppDocuments = false
 
         let fileName = sourceURL.lastPathComponent
         if sourceURL.pathExtension.lowercased() != "ipa" {
@@ -444,6 +688,13 @@ final class PatchPipelineViewModel: ObservableObject {
                         guard let viewModel else { return }
                         viewModel.currentTransientDirectory = nil
                         viewModel.activePendingRecord = pendingRecord
+                        viewModel.refreshAvailableDirectInstallers()
+                        viewModel.directInstallNotice = nil
+                        viewModel.isSavedInAppDocuments = false
+                        viewModel.savedToAppDocumentsBanner = nil
+                        viewModel.existingAppDocumentsFileExists = TempWorkspaceManager.appDocumentsExistingFileURL(
+                            named: pendingRecord.result.suggestedExportFilename
+                        ) != nil
                         viewModel.state = .readyToExport(result: pendingRecord.result, exportNotice: nil)
                     }
                 }
@@ -495,10 +746,126 @@ final class PatchPipelineViewModel: ObservableObject {
     }
 
     func presentExporter() {
-        guard let result = state.exportableResult else { return }
+        guard !isSavingToAppDocuments, let result = state.exportableResult else { return }
         documentPickerPresenter.presentExporter(fileURL: result.outputURL) { [weak self] exportResult in
             self?.handleExportResult(exportResult)
         }
+    }
+
+    func saveToAppDocumentsOverwriting() {
+        guard let currentResult = state.exportableResult,
+              !isSavedInAppDocuments,
+              !isSavingToAppDocuments,
+              !isClearingCache else { return }
+        stopDirectInstallServer()
+        isSavingToAppDocuments = true
+        directInstallNotice = nil
+
+        let pendingSnapshot = activePendingRecord
+        let expectedSourceURL = currentResult.outputURL
+        Task.detached(priority: .userInitiated) { [weak viewModel = self] in
+            do {
+                let outcome = try TempWorkspaceManager.saveOrOverwriteInAppDocuments(
+                    result: currentResult,
+                    pendingRecord: pendingSnapshot
+                )
+                let bytes = TempWorkspaceManager.calculateTotalCacheBytes()
+                await MainActor.run { [weak viewModel] in
+                    guard let viewModel else { return }
+                    viewModel.isSavingToAppDocuments = false
+                    viewModel.activePendingRecord = nil
+                    viewModel.cachedStorageBytes = bytes
+                    guard viewModel.state.exportableResult?.outputURL == expectedSourceURL else {
+                        return
+                    }
+                    viewModel.isSavedInAppDocuments = true
+                    viewModel.existingAppDocumentsFileExists = true
+                    let actionLabel = outcome.replacedExisting ? "已覆盖保存到" : "已保存到"
+                    viewModel.savedToAppDocumentsBanner = "\(actionLabel)「我的 iPhone → AKPatcher」：\(outcome.savedURL.lastPathComponent)（已自动释放本地暂存）"
+                    viewModel.state = .exported(
+                        result: outcome.updatedResult,
+                        exportedFileName: outcome.savedURL.lastPathComponent
+                    )
+                }
+            } catch {
+                await MainActor.run { [weak viewModel] in
+                    guard let viewModel else { return }
+                    viewModel.isSavingToAppDocuments = false
+                    guard viewModel.state.exportableResult?.outputURL == expectedSourceURL else {
+                        return
+                    }
+                    viewModel.directInstallNotice = "保存到「AKPatcher」目录失败：\(error.localizedDescription)。暂存成品未丢失，可改用上方「导出到「文件」」。"
+                }
+            }
+        }
+    }
+
+    func presentShareSheet() {
+        guard !isSavingToAppDocuments, let result = state.exportableResult else { return }
+        documentPickerPresenter.presentShareSheet(fileURL: result.outputURL) { [weak self] failure in
+            self?.directInstallNotice = failure
+        }
+    }
+
+    func sendToDirectInstaller(_ target: DirectInstallerTarget) {
+        guard !isSavingToAppDocuments, let result = state.exportableResult, !isStartingDirectInstall else { return }
+        isStartingDirectInstall = true
+        directInstallNotice = nil
+
+        let fileURL = result.outputURL
+        let fileName = result.suggestedExportFilename
+        let sizeText = ByteCountFormatter.string(
+            fromByteCount: Int64(min(result.outputBytes, UInt64(Int64.max))),
+            countStyle: .file
+        )
+        let savedInDocuments = isSavedInAppDocuments
+
+        endDirectInstallBackgroundTask()
+        directInstallBackgroundTaskID = UIApplication.shared.beginBackgroundTask(withName: "LocalIPADirectInstall") { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.stopDirectInstallServer()
+            }
+        }
+
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let loopbackURL = try await self.localInstallServer.startServing(
+                    fileURL: fileURL,
+                    suggestedFilename: fileName
+                )
+                guard let schemeURL = target.installURL(forLoopbackIPAURL: loopbackURL) else {
+                    self.isStartingDirectInstall = false
+                    self.stopDirectInstallServer()
+                    self.directInstallNotice = "无法构造 \(target.displayName) 安装链接，请改用下方「导出到文件」。"
+                    return
+                }
+                let opened = await UIApplication.shared.open(schemeURL)
+                self.isStartingDirectInstall = false
+                if opened {
+                    let cleanupTip = savedInDocuments
+                        ? "安装包已保存在「我的 iPhone → AKPatcher」，本地无额外暂存占用。"
+                        : "安装完成后回到本工具点击「清理暂存文件」即可释放约 \(sizeText) 空间。"
+                    if target == .trollStore {
+                        self.directInstallNotice = "已通过本机回环向 TrollStore 发起传输，请尽快在弹出的界面中确认安装（iOS 后台传输窗口约 25 秒；若打开了系统「放大器」，说明未开启 TrollStore 的 URL Scheme，请改用「导出到文件」）。\(cleanupTip)"
+                    } else {
+                        self.directInstallNotice = "已通过本机回环向 \(target.displayName) 发起传输，请尽快确认安装（iOS 后台传输窗口约 25 秒）。\(cleanupTip)"
+                    }
+                } else {
+                    self.stopDirectInstallServer()
+                    self.directInstallNotice = "未能拉起 \(target.displayName)，请改用上方「导出到文件」或下方「分享 / 隔空投送」。"
+                }
+            } catch {
+                self.isStartingDirectInstall = false
+                self.stopDirectInstallServer()
+                self.directInstallNotice = error.localizedDescription
+            }
+        }
+    }
+
+    func stopDirectInstallServer() {
+        localInstallServer.stop()
+        endDirectInstallBackgroundTask()
     }
 
     func handleExportResult(_ exportResult: SystemExportResult) {
@@ -510,13 +877,27 @@ final class PatchPipelineViewModel: ObservableObject {
             if let existing = activePendingRecord {
                 activePendingRecord = TempWorkspaceManager.markPendingExportSaved(existing, exportedFileName: savedName)
             }
+            if isSavedInAppDocuments {
+                directInstallNotice = "已另存一份到所选位置：\(savedName)（原「AKPatcher」目录内的文件也已保留）。"
+            }
             state = .exported(result: currentResult, exportedFileName: savedName)
         case .cancelled:
+            if isSavedInAppDocuments || activePendingRecord?.exportedFileName != nil {
+                return
+            }
             state = .readyToExport(
                 result: currentResult,
                 exportNotice: "已取消本次导出，打包好的成品仍保留在本机（切出去清理空间也不会丢失），随时可以再次导出。"
             )
         case .failed(let message):
+            if isSavedInAppDocuments {
+                directInstallNotice = "另存到其他位置未完成：\(message)。成品仍安全保存在「我的 iPhone → AKPatcher」中。"
+                return
+            }
+            if activePendingRecord?.exportedFileName != nil {
+                directInstallNotice = "再次导出未完成：\(message)。此前已保存的副本不受影响，暂存成品也仍保留。"
+                return
+            }
             state = .readyToExport(
                 result: currentResult,
                 exportNotice: "导出未完成：\(message)。成品已保留，清理存储空间后可再次尝试导出。"
@@ -525,11 +906,16 @@ final class PatchPipelineViewModel: ObservableObject {
     }
 
     func deleteLocalOutputAndFreeSpace() {
-        guard !state.isProcessing, !isClearingCache else { return }
+        guard !state.isProcessing, !isClearingCache, !isSavingToAppDocuments else { return }
+        stopDirectInstallServer()
+        directInstallNotice = nil
         activeTask?.cancel()
         activeTask = nil
         currentTransientDirectory = nil
         activePendingRecord = nil
+        isSavedInAppDocuments = false
+        savedToAppDocumentsBanner = nil
+        existingAppDocumentsFileExists = false
         isClearingCache = true
         state = .idle
 
@@ -553,8 +939,13 @@ final class PatchPipelineViewModel: ObservableObject {
     }
 
     func clearAllLocalCacheManually() {
-        guard !state.isProcessing, !isClearingCache else { return }
+        guard !state.isProcessing, !isClearingCache, !isSavingToAppDocuments else { return }
+        stopDirectInstallServer()
+        directInstallNotice = nil
         activePendingRecord = nil
+        isSavedInAppDocuments = false
+        savedToAppDocumentsBanner = nil
+        existingAppDocumentsFileExists = false
         isClearingCache = true
         if state.exportableResult != nil {
             state = .idle
@@ -580,7 +971,12 @@ final class PatchPipelineViewModel: ObservableObject {
     }
 
     func returnToHomeKeepingOutput() {
-        guard !state.isProcessing else { return }
+        guard !state.isProcessing, !isSavingToAppDocuments else { return }
+        stopDirectInstallServer()
+        directInstallNotice = nil
+        isSavedInAppDocuments = false
+        savedToAppDocumentsBanner = nil
+        existingAppDocumentsFileExists = false
         state = .idle
         refreshCacheSize()
     }
@@ -590,6 +986,12 @@ final class PatchPipelineViewModel: ObservableObject {
             return
         }
         activePendingRecord = record
+        isSavedInAppDocuments = false
+        savedToAppDocumentsBanner = nil
+        existingAppDocumentsFileExists = TempWorkspaceManager.appDocumentsExistingFileURL(
+            named: record.result.suggestedExportFilename
+        ) != nil
+        refreshAvailableDirectInstallers()
         if let exportedName = record.exportedFileName {
             state = .exported(result: record.result, exportedFileName: exportedName)
         } else {
@@ -601,6 +1003,13 @@ final class PatchPipelineViewModel: ObservableObject {
         if activeBackgroundTaskID != .invalid {
             UIApplication.shared.endBackgroundTask(activeBackgroundTaskID)
             activeBackgroundTaskID = .invalid
+        }
+    }
+
+    private func endDirectInstallBackgroundTask() {
+        if directInstallBackgroundTaskID != .invalid {
+            UIApplication.shared.endBackgroundTask(directInstallBackgroundTaskID)
+            directInstallBackgroundTaskID = .invalid
         }
     }
 

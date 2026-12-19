@@ -79,3 +79,57 @@ bool ABShouldExpireEnteringServer(bool enteringServer, bool inGame,
 bool ABShouldHideButtonForState(bool inGame, bool loginBusy, bool enteringServer) {
     return inGame || loginBusy || enteringServer;
 }
+
+bool ABCanSwitchChannel(bool inGame, bool loginBusy, bool enteringServer) {
+    return !inGame && !loginBusy && !enteringServer;
+}
+
+bool ABCanSummonConsole(bool loginBusy, bool enteringServer) {
+    return !loginBusy && !enteringServer;
+}
+
+ABOverlayVisualState ABResolveOverlayVisualState(ABOverlayDisplayMode mode,
+                                                 bool inGame,
+                                                 bool loginBusy,
+                                                 bool enteringServer) {
+    // Hard invariant: never obscure login modals or server-entry handoff.
+    if (loginBusy || enteringServer) {
+        return ABOverlayVisualStateHidden;
+    }
+    if (mode == ABOverlayDisplayModeHidden) {
+        return ABOverlayVisualStateHidden;
+    }
+    if (!inGame) {
+        return ABOverlayVisualStateCapsule;
+    }
+    if (mode == ABOverlayDisplayModeEdgeDock) {
+        return ABOverlayVisualStateEdgeTab;
+    }
+    return ABOverlayVisualStateHidden;
+}
+
+bool ABIsTemporarilyHidden(bool hideForSession,
+                           double hideUntilMonotonic,
+                           double nowMonotonic) {
+    if (hideForSession) {
+        return true;
+    }
+    if (hideUntilMonotonic > 0.0 && nowMonotonic < hideUntilMonotonic) {
+        return true;
+    }
+    return false;
+}
+
+int ABEffectiveTargetFPS(int requestedFPS, int deviceMaxFPS,
+                         bool thermalThrottle, int thermalState) {
+    if (requestedFPS <= 0) {
+        return 0;
+    }
+    int cap = deviceMaxFPS > 0 ? deviceMaxFPS : 60;
+    int eff = requestedFPS < cap ? requestedFPS : cap;
+    // NSProcessInfoThermalStateSerious (2) / Critical (3) -> drop to 60Hz when protection enabled.
+    if (thermalThrottle && thermalState >= 2 && eff > 60) {
+        eff = 60;
+    }
+    return eff;
+}

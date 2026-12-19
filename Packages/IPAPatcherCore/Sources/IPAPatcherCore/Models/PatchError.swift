@@ -16,11 +16,14 @@ public enum PatchError: Error, LocalizedError, Sendable {
     case encryptedHostIPA(binaries: [String])
     case incompatibleHost(IncompatibilityReport)
     case alreadyInjected(binaryPath: String, dylibPath: String)
+    case foreignModifiedIPA(reason: String, items: [String])
     case machOInjectionFailed(binaryPath: String, reason: String)
     case invalidCustomProfile(String)
     case autoResolutionFailed(String)
     case invalidPatchedMetadata(String)
     case invalidOutputBundleID
+    case invalidCustomDisplayName
+    case invalidCustomIcon(String)
     case encryptedOutputBinary(String)
     case outputVerificationFailed(String)
     case insufficientDiskSpace(requiredBytes: UInt64, availableBytes: UInt64)
@@ -49,6 +52,8 @@ public enum PatchError: Error, LocalizedError, Sendable {
             return "当前游戏版本暂不兼容"
         case .alreadyInjected:
             return "这个 IPA 已经打过补丁了"
+        case .foreignModifiedIPA:
+            return "检测到第三方修改，已拒绝二次修补"
         case .machOInjectionFailed:
             return "补丁注入预检未通过"
         case .invalidCustomProfile:
@@ -59,6 +64,10 @@ public enum PatchError: Error, LocalizedError, Sendable {
             return "补丁元数据校验失败"
         case .invalidOutputBundleID:
             return "应用包名格式有误"
+        case .invalidCustomDisplayName:
+            return "桌面显示名称格式有误"
+        case .invalidCustomIcon:
+            return "自定义桌面图标无效"
         case .outputVerificationFailed:
             return "输出复核未通过"
         case .insufficientDiskSpace:
@@ -103,7 +112,10 @@ public enum PatchError: Error, LocalizedError, Sendable {
             return report.summaryText
         case .alreadyInjected(let binaryPath, let dylibPath):
             let binName = URL(fileURLWithPath: binaryPath).lastPathComponent
-            return "检测到 \(binName) 中已包含 B 服补丁（\(dylibPath)），说明这个 IPA 已经打过补丁，请选择未修改过的原版砸壳 IPA。"
+            return "检测到 \(binName) 中已包含 B 服补丁（\(dylibPath)），但缺少本工具修补标记，无法确认来源安全性。请选择未修改过的原版砸壳 IPA 或本工具导出的 IPA。"
+        case .foreignModifiedIPA(let reason, let items):
+            let detail = items.isEmpty ? "" : "（检测到：\(items.prefix(3).joined(separator: "、"))）"
+            return "\(reason)\(detail)。为避免多补丁冲突或闪退，仅支持原版官服砸壳 IPA 或本工具未遭外部篡改的修补包。"
         case .machOInjectionFailed(let binaryPath, let reason):
             let binName = URL(fileURLWithPath: binaryPath).lastPathComponent
             return "无法向 \(binName) 自动注入桥接库：\(reason)"
@@ -115,6 +127,10 @@ public enum PatchError: Error, LocalizedError, Sendable {
             return "补丁应用后的 Info.plist 校验失败：\(detail)"
         case .invalidOutputBundleID:
             return "请输入类似 com.example.arknights.bili 的包名，只能使用英文字母、数字、连字符和英文句点。"
+        case .invalidCustomDisplayName:
+            return "桌面显示名称不能为空，长度不能超过 64 个字符，且不能包含斜杠或控制字符。"
+        case .invalidCustomIcon(let detail):
+            return "处理自定义桌面图标失败：\(detail)"
         case .encryptedOutputBinary(let path):
             return "输出二进制仍带加密标记：\(path)"
         case .outputVerificationFailed(let detail):

@@ -23,6 +23,10 @@ typedef uintptr_t (*ABGetMetaFn)(ABManagedObject *sdk, const ABManagedMethodInfo
 typedef void (*ABSetMetaFn)(ABManagedObject *meta, uintptr_t json, const ABManagedMethodInfo *method);
 typedef void (*ABClearStatusFn)(ABManagedObject *sdk, const ABManagedMethodInfo *method);
 typedef uintptr_t (*ABGetSceneFn)(const ABManagedMethodInfo *method);
+typedef void (*ABSetTargetFrameRateFn)(int32_t value, const ABManagedMethodInfo *method);
+typedef void (*ABSetVSyncCountFn)(int32_t value, const ABManagedMethodInfo *method);
+typedef void (*ABSetAudioVolumeFn)(float value, const ABManagedMethodInfo *method);
+typedef void (*ABSetAudioPauseFn)(uint8_t value, const ABManagedMethodInfo *method);
 
 // Exact observed aggregate sizes: getter returns 104 bytes through ARM64 x8;
 // override argument is 112 bytes, with the config starting at offset 8.
@@ -102,124 +106,133 @@ static BOOL ReadOptionalFieldOffset(NSDictionary *dict, NSString *key, uint32_t 
 }
 
 static void EnsureProfileLoaded(void) {
-    if (runtimeProfile.loaded) return;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        // Built-in verified defaults for Arknights 2.7.91 / build 76 (used only when no ABRuntimeProfile.plist is bundled).
+        static const uint8_t kDefaultUUID[16] = {
+            0x38, 0x6e, 0x1e, 0x29, 0xf5, 0x38, 0x38, 0xc5,
+            0x84, 0xd3, 0x40, 0x42, 0x7d, 0x3e, 0x6e, 0xb1
+        };
+        memcpy(runtimeProfile.unityUUID, kDefaultUUID, 16);
+        runtimeProfile.hasUnityUUID = YES;
+        runtimeProfile.valid = YES;
+        runtimeProfile.unityTextSize = 0x99f7a28ULL;
+        strlcpy(runtimeProfile.unityTextSHA256,
+                "ef43071f7010d6c429f34bd4b9dd3e347941db43dfd3b47913e146fe98f67443",
+                sizeof(runtimeProfile.unityTextSHA256));
 
-    // Built-in verified defaults for Arknights 2.7.91 / build 76 (used only when no ABRuntimeProfile.plist is bundled).
-    static const uint8_t kDefaultUUID[16] = {
-        0x38, 0x6e, 0x1e, 0x29, 0xf5, 0x38, 0x38, 0xc5,
-        0x84, 0xd3, 0x40, 0x42, 0x7d, 0x3e, 0x6e, 0xb1
-    };
-    memcpy(runtimeProfile.unityUUID, kDefaultUUID, 16);
-    runtimeProfile.hasUnityUUID = YES;
-    runtimeProfile.valid = YES;
-    runtimeProfile.unityTextSize = 0x99f7a28ULL;
-    strlcpy(runtimeProfile.unityTextSHA256,
-            "ef43071f7010d6c429f34bd4b9dd3e347941db43dfd3b47913e146fe98f67443",
-            sizeof(runtimeProfile.unityTextSHA256));
+        runtimeProfile.sdkInterfaceClassSlot = 0xb9a5e38ULL;
+        runtimeProfile.sdkExternalToolsClassSlot = 0xb99d618ULL;
+        runtimeProfile.sdkMetaClassSlot = 0xb99d6c0ULL;
+        runtimeProfile.networkerTypeSlot = 0xba1cc48ULL;
+        runtimeProfile.networkerExpectedClass = 0x6049b80ULL;
+        runtimeProfile.gameFlowClassSlot = 0xb98f408ULL;
 
-    runtimeProfile.sdkInterfaceClassSlot = 0xb9a5e38ULL;
-    runtimeProfile.sdkExternalToolsClassSlot = 0xb99d618ULL;
-    runtimeProfile.sdkMetaClassSlot = 0xb99d6c0ULL;
-    runtimeProfile.networkerTypeSlot = 0xba1cc48ULL;
-    runtimeProfile.networkerExpectedClass = 0x6049b80ULL;
-    runtimeProfile.gameFlowClassSlot = 0xb98f408ULL;
+        runtimeProfile.getNetworkConfigFn = 0x77ad3acULL;
+        runtimeProfile.overrideNetworkOptionsFn = 0x77ad968ULL;
+        runtimeProfile.createStringFn = 0x7dcaf48ULL;
+        runtimeProfile.internalSDKMetaFn = 0x6c5aff4ULL;
+        runtimeProfile.sdkMetaCtorFn = 0x6c62a84ULL;
+        runtimeProfile.clearAuthStatusFn = 0x6c5c478ULL;
+        runtimeProfile.clearLoginStatusFn = 0x6c5c53cULL;
+        runtimeProfile.getCurrentSceneFn = 0x18178d4ULL;
+        runtimeProfile.setTargetFrameRateFn = 0ULL;
+        runtimeProfile.setVSyncCountFn = 0ULL;
+        runtimeProfile.setAudioVolumeFn = 0ULL;
+        runtimeProfile.setAudioPauseFn = 0ULL;
 
-    runtimeProfile.getNetworkConfigFn = 0x77ad3acULL;
-    runtimeProfile.overrideNetworkOptionsFn = 0x77ad968ULL;
-    runtimeProfile.createStringFn = 0x7dcaf48ULL;
-    runtimeProfile.internalSDKMetaFn = 0x6c5aff4ULL;
-    runtimeProfile.sdkMetaCtorFn = 0x6c62a84ULL;
-    runtimeProfile.clearAuthStatusFn = 0x6c5c478ULL;
-    runtimeProfile.clearLoginStatusFn = 0x6c5c53cULL;
-    runtimeProfile.getCurrentSceneFn = 0x18178d4ULL;
+        runtimeProfile.sdkInterfaceInstanceFieldOffset = 0x00U;
+        runtimeProfile.sdkInterfaceIsNativePluginFieldOffset = 0xb8U;
+        runtimeProfile.sdkInterfaceSDKMetaFieldOffset = 0xc0U;
+        runtimeProfile.sdkExternalToolsInstanceFieldOffset = 0x10U;
+        runtimeProfile.sdkExternalToolsPluginFieldOffset = 0x18U;
+        runtimeProfile.networkerOverrideConfigsFieldOffset = 0x48U;
+        const uint32_t defaultSDKMetaOffsets[6] = {0x10U, 0x18U, 0x20U, 0x28U, 0x30U, 0x38U};
+        memcpy(runtimeProfile.sdkMetaFieldOffsets, defaultSDKMetaOffsets, sizeof(defaultSDKMetaOffsets));
 
-    runtimeProfile.sdkInterfaceInstanceFieldOffset = 0x00U;
-    runtimeProfile.sdkInterfaceIsNativePluginFieldOffset = 0xb8U;
-    runtimeProfile.sdkInterfaceSDKMetaFieldOffset = 0xc0U;
-    runtimeProfile.sdkExternalToolsInstanceFieldOffset = 0x10U;
-    runtimeProfile.sdkExternalToolsPluginFieldOffset = 0x18U;
-    runtimeProfile.networkerOverrideConfigsFieldOffset = 0x48U;
-    const uint32_t defaultSDKMetaOffsets[6] = {0x10U, 0x18U, 0x20U, 0x28U, 0x30U, 0x38U};
-    memcpy(runtimeProfile.sdkMetaFieldOffsets, defaultSDKMetaOffsets, sizeof(defaultSDKMetaOffsets));
+        NSString *plistPath = [NSBundle.mainBundle pathForResource:@"ABRuntimeProfile" ofType:@"plist"];
+        if (plistPath) {
+            // When an explicit ABRuntimeProfile.plist is bundled, NEVER silently fall back to 2.7.91 offsets.
+            // Every required field must parse strictly and be non-zero, otherwise refuse hook installation.
+            NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:plistPath];
+            NSDictionary *offsets = [plist isKindOfClass:NSDictionary.class] && [plist[@"il2cppOffsets"] isKindOfClass:NSDictionary.class]
+                ? plist[@"il2cppOffsets"] : nil;
+            uint8_t parsedUUID[16];
+            BOOL ok = [plist isKindOfClass:NSDictionary.class]
+                && offsets != nil
+                && [plist[@"version"] isKindOfClass:NSString.class] && [plist[@"version"] length] > 0
+                && plist[@"build"] != nil
+                && ParseUUIDBytes(plist[@"unityUUID"], parsedUUID);
 
-    NSString *plistPath = [NSBundle.mainBundle pathForResource:@"ABRuntimeProfile" ofType:@"plist"];
-    if (plistPath) {
-        // When an explicit ABRuntimeProfile.plist is bundled, NEVER silently fall back to 2.7.91 offsets.
-        // Every required field must parse strictly and be non-zero, otherwise refuse hook installation.
-        NSDictionary *plist = [NSDictionary dictionaryWithContentsOfFile:plistPath];
-        NSDictionary *offsets = [plist isKindOfClass:NSDictionary.class] && [plist[@"il2cppOffsets"] isKindOfClass:NSDictionary.class]
-            ? plist[@"il2cppOffsets"] : nil;
-        uint8_t parsedUUID[16];
-        BOOL ok = [plist isKindOfClass:NSDictionary.class]
-            && offsets != nil
-            && [plist[@"version"] isKindOfClass:NSString.class] && [plist[@"version"] length] > 0
-            && plist[@"build"] != nil
-            && ParseUUIDBytes(plist[@"unityUUID"], parsedUUID);
+            if (ok) {
+                expectedVersion = [plist[@"version"] copy];
+                expectedBuild = [[plist[@"build"] description] copy];
+                memcpy(runtimeProfile.unityUUID, parsedUUID, 16);
+                runtimeProfile.hasUnityUUID = YES;
 
-        if (ok) {
-            expectedVersion = [plist[@"version"] copy];
-            expectedBuild = [[plist[@"build"] description] copy];
-            memcpy(runtimeProfile.unityUUID, parsedUUID, 16);
-            runtimeProfile.hasUnityUUID = YES;
+                runtimeProfile.unityTextSize = ReadU64(plist, @"unityTextSize", 0);
+                runtimeProfile.unityTextSHA256[0] = '\0';
+                if ([plist[@"unityTextSHA256"] isKindOfClass:NSString.class]) {
+                    strlcpy(runtimeProfile.unityTextSHA256,
+                            [(NSString *)plist[@"unityTextSHA256"] UTF8String],
+                            sizeof(runtimeProfile.unityTextSHA256));
+                }
 
-            runtimeProfile.unityTextSize = ReadU64(plist, @"unityTextSize", 0);
-            runtimeProfile.unityTextSHA256[0] = '\0';
-            if ([plist[@"unityTextSHA256"] isKindOfClass:NSString.class]) {
-                strlcpy(runtimeProfile.unityTextSHA256,
-                        [(NSString *)plist[@"unityTextSHA256"] UTF8String],
-                        sizeof(runtimeProfile.unityTextSHA256));
-            }
+                ok &= ReadRequiredU64(offsets, @"sdkInterfaceClassSlot", &runtimeProfile.sdkInterfaceClassSlot);
+                ok &= ReadRequiredU64(offsets, @"sdkExternalToolsClassSlot", &runtimeProfile.sdkExternalToolsClassSlot);
+                ok &= ReadRequiredU64(offsets, @"sdkMetaClassSlot", &runtimeProfile.sdkMetaClassSlot);
+                ok &= ReadRequiredU64(offsets, @"networkerTypeSlot", &runtimeProfile.networkerTypeSlot);
+                // Optional secondary pointer check defaults to 0 (skip) instead of inheriting 2.7.91's address.
+                runtimeProfile.networkerExpectedClass = ReadU64(offsets, @"networkerExpectedClass", 0);
+                ok &= ReadRequiredU64(offsets, @"gameFlowClassSlot", &runtimeProfile.gameFlowClassSlot);
 
-            ok &= ReadRequiredU64(offsets, @"sdkInterfaceClassSlot", &runtimeProfile.sdkInterfaceClassSlot);
-            ok &= ReadRequiredU64(offsets, @"sdkExternalToolsClassSlot", &runtimeProfile.sdkExternalToolsClassSlot);
-            ok &= ReadRequiredU64(offsets, @"sdkMetaClassSlot", &runtimeProfile.sdkMetaClassSlot);
-            ok &= ReadRequiredU64(offsets, @"networkerTypeSlot", &runtimeProfile.networkerTypeSlot);
-            // Optional secondary pointer check defaults to 0 (skip) instead of inheriting 2.7.91's address.
-            runtimeProfile.networkerExpectedClass = ReadU64(offsets, @"networkerExpectedClass", 0);
-            ok &= ReadRequiredU64(offsets, @"gameFlowClassSlot", &runtimeProfile.gameFlowClassSlot);
+                ok &= ReadRequiredU64(offsets, @"getNetworkConfigFn", &runtimeProfile.getNetworkConfigFn);
+                ok &= ReadRequiredU64(offsets, @"overrideNetworkOptionsFn", &runtimeProfile.overrideNetworkOptionsFn);
+                ok &= ReadRequiredU64(offsets, @"createStringFn", &runtimeProfile.createStringFn);
+                ok &= ReadRequiredU64(offsets, @"internalSDKMetaFn", &runtimeProfile.internalSDKMetaFn);
+                ok &= ReadRequiredU64(offsets, @"sdkMetaCtorFn", &runtimeProfile.sdkMetaCtorFn);
+                ok &= ReadRequiredU64(offsets, @"clearAuthStatusFn", &runtimeProfile.clearAuthStatusFn);
+                ok &= ReadRequiredU64(offsets, @"clearLoginStatusFn", &runtimeProfile.clearLoginStatusFn);
+                ok &= ReadRequiredU64(offsets, @"getCurrentSceneFn", &runtimeProfile.getCurrentSceneFn);
+                runtimeProfile.setTargetFrameRateFn = ReadU64(offsets, @"setTargetFrameRateFn", 0);
+                runtimeProfile.setVSyncCountFn = ReadU64(offsets, @"setVSyncCountFn", 0);
+                runtimeProfile.setAudioVolumeFn = ReadU64(offsets, @"setAudioVolumeFn", 0);
+                runtimeProfile.setAudioPauseFn = ReadU64(offsets, @"setAudioPauseFn", 0);
 
-            ok &= ReadRequiredU64(offsets, @"getNetworkConfigFn", &runtimeProfile.getNetworkConfigFn);
-            ok &= ReadRequiredU64(offsets, @"overrideNetworkOptionsFn", &runtimeProfile.overrideNetworkOptionsFn);
-            ok &= ReadRequiredU64(offsets, @"createStringFn", &runtimeProfile.createStringFn);
-            ok &= ReadRequiredU64(offsets, @"internalSDKMetaFn", &runtimeProfile.internalSDKMetaFn);
-            ok &= ReadRequiredU64(offsets, @"sdkMetaCtorFn", &runtimeProfile.sdkMetaCtorFn);
-            ok &= ReadRequiredU64(offsets, @"clearAuthStatusFn", &runtimeProfile.clearAuthStatusFn);
-            ok &= ReadRequiredU64(offsets, @"clearLoginStatusFn", &runtimeProfile.clearLoginStatusFn);
-            ok &= ReadRequiredU64(offsets, @"getCurrentSceneFn", &runtimeProfile.getCurrentSceneFn);
-
-            id rawFieldOffsets = plist[@"fieldOffsets"];
-            if (rawFieldOffsets != nil) {
-                NSDictionary *fieldOffsets = [rawFieldOffsets isKindOfClass:NSDictionary.class]
-                    ? (NSDictionary *)rawFieldOffsets : nil;
-                ok &= (fieldOffsets != nil);
-                if (fieldOffsets) {
-                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkInterfaceInstance", 0U, 0x1000U, YES,
-                                                  &runtimeProfile.sdkInterfaceInstanceFieldOffset);
-                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkInterfaceIsNativePlugin", 0x10U, 0x1000U, NO,
-                                                  &runtimeProfile.sdkInterfaceIsNativePluginFieldOffset);
-                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkInterfaceSDKMeta", 0x10U, 0x1000U, YES,
-                                                  &runtimeProfile.sdkInterfaceSDKMetaFieldOffset);
-                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkExternalToolsInstance", 0U, 0x1000U, YES,
-                                                  &runtimeProfile.sdkExternalToolsInstanceFieldOffset);
-                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkExternalToolsPlugin", 0U, 0x1000U, YES,
-                                                  &runtimeProfile.sdkExternalToolsPluginFieldOffset);
-                    ok &= ReadOptionalFieldOffset(fieldOffsets, @"networkerOverrideConfigs", 0x10U, 0x1000U, YES,
-                                                  &runtimeProfile.networkerOverrideConfigsFieldOffset);
-                    NSArray<NSString *> *metaKeys = @[
-                        @"sdkMetaAppID", @"sdkMetaAppKey", @"sdkMetaChannel",
-                        @"sdkMetaWorldId", @"sdkMetaExtension", @"sdkMetaAppCode"
-                    ];
-                    for (NSUInteger i = 0; i < 6; i++) {
-                        ok &= ReadOptionalFieldOffset(fieldOffsets, metaKeys[i], 0x10U, 0x1000U, YES,
-                                                      &runtimeProfile.sdkMetaFieldOffsets[i]);
+                id rawFieldOffsets = plist[@"fieldOffsets"];
+                if (rawFieldOffsets != nil) {
+                    NSDictionary *fieldOffsets = [rawFieldOffsets isKindOfClass:NSDictionary.class]
+                        ? (NSDictionary *)rawFieldOffsets : nil;
+                    ok &= (fieldOffsets != nil);
+                    if (fieldOffsets) {
+                        ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkInterfaceInstance", 0U, 0x1000U, YES,
+                                                      &runtimeProfile.sdkInterfaceInstanceFieldOffset);
+                        ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkInterfaceIsNativePlugin", 0x10U, 0x1000U, NO,
+                                                      &runtimeProfile.sdkInterfaceIsNativePluginFieldOffset);
+                        ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkInterfaceSDKMeta", 0x10U, 0x1000U, YES,
+                                                      &runtimeProfile.sdkInterfaceSDKMetaFieldOffset);
+                        ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkExternalToolsInstance", 0U, 0x1000U, YES,
+                                                      &runtimeProfile.sdkExternalToolsInstanceFieldOffset);
+                        ok &= ReadOptionalFieldOffset(fieldOffsets, @"sdkExternalToolsPlugin", 0U, 0x1000U, YES,
+                                                      &runtimeProfile.sdkExternalToolsPluginFieldOffset);
+                        ok &= ReadOptionalFieldOffset(fieldOffsets, @"networkerOverrideConfigs", 0x10U, 0x1000U, YES,
+                                                      &runtimeProfile.networkerOverrideConfigsFieldOffset);
+                        NSArray<NSString *> *metaKeys = @[
+                            @"sdkMetaAppID", @"sdkMetaAppKey", @"sdkMetaChannel",
+                            @"sdkMetaWorldId", @"sdkMetaExtension", @"sdkMetaAppCode"
+                        ];
+                        for (NSUInteger i = 0; i < 6; i++) {
+                            ok &= ReadOptionalFieldOffset(fieldOffsets, metaKeys[i], 0x10U, 0x1000U, YES,
+                                                          &runtimeProfile.sdkMetaFieldOffsets[i]);
+                        }
                     }
                 }
             }
+            runtimeProfile.valid = ok;
         }
-        runtimeProfile.valid = ok;
-    }
 
-    runtimeProfile.loaded = YES;
+        runtimeProfile.loaded = YES;
+    });
 }
 
 const ABRuntimeOffsetProfile *ABActiveRuntimeProfile(void) {
@@ -492,4 +505,55 @@ NSString *ABRuntimeRouteStatus(void) {
     }
     return [NSString stringWithFormat:@"%@\n切换前：%@\n当前游戏服：%@",
             routeStatus ?: @"尚未准备路由", previousHost ?: @"尚未读取", current];
+}
+
+static BOOL ABIsUnityIL2CPPReady(void) {
+    if (!NSThread.isMainThread || !ABBase || !ABCurrent || !ABCurrent.hooksEnabled) return NO;
+    const ABRuntimeOffsetProfile *p = ABActiveRuntimeProfile();
+    if (!p->valid || !p->gameFlowClassSlot) return NO;
+    uintptr_t k = Pointer(ABBase + (uintptr_t)p->gameFlowClassSlot);
+    int32_t state = 0;
+    return Initialized(k) && Read(k + 0xe0, &state, 4) && state != 0;
+}
+
+BOOL ABHasUnityTargetFPSHook(void) {
+    EnsureProfileLoaded();
+    return ABBase != 0 && runtimeProfile.valid &&
+           runtimeProfile.setTargetFrameRateFn != 0 &&
+           (runtimeProfile.setTargetFrameRateFn & 3ULL) == 0;
+}
+
+BOOL ABHasUnityAudioMuteHook(void) {
+    EnsureProfileLoaded();
+    if (ABBase == 0 || !runtimeProfile.valid) return NO;
+    BOOL hasVol = (runtimeProfile.setAudioVolumeFn != 0 && (runtimeProfile.setAudioVolumeFn & 3ULL) == 0);
+    BOOL hasPause = (runtimeProfile.setAudioPauseFn != 0 && (runtimeProfile.setAudioPauseFn & 3ULL) == 0);
+    return hasVol || hasPause;
+}
+
+BOOL ABApplyUnityTargetFPS(int32_t fps) {
+    if (!ABHasUnityTargetFPSHook()) return NO;
+    if (!ABIsUnityIL2CPPReady()) return NO;
+    const ABRuntimeOffsetProfile *p = ABActiveRuntimeProfile();
+    if (fps > 0 && p->setVSyncCountFn != 0 && (p->setVSyncCountFn & 3ULL) == 0) {
+        ((ABSetVSyncCountFn)(ABBase + (uintptr_t)p->setVSyncCountFn))(0, NULL);
+    }
+    ((ABSetTargetFrameRateFn)(ABBase + (uintptr_t)p->setTargetFrameRateFn))(fps, NULL);
+    return YES;
+}
+
+BOOL ABApplyUnityAudioMuted(BOOL muted) {
+    if (!ABHasUnityAudioMuteHook()) return NO;
+    if (!ABIsUnityIL2CPPReady()) return NO;
+    const ABRuntimeOffsetProfile *p = ABActiveRuntimeProfile();
+    BOOL applied = NO;
+    if (p->setAudioVolumeFn != 0 && (p->setAudioVolumeFn & 3ULL) == 0) {
+        ((ABSetAudioVolumeFn)(ABBase + (uintptr_t)p->setAudioVolumeFn))(muted ? 0.0f : 1.0f, NULL);
+        applied = YES;
+    }
+    if (p->setAudioPauseFn != 0 && (p->setAudioPauseFn & 3ULL) == 0) {
+        ((ABSetAudioPauseFn)(ABBase + (uintptr_t)p->setAudioPauseFn))(muted ? 1 : 0, NULL);
+        applied = YES;
+    }
+    return applied;
 }

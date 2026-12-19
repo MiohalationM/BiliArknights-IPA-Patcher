@@ -53,8 +53,8 @@ struct QuickGuideSheet: View {
                             number: "3",
                             icon: "square.and.arrow.up",
                             color: .green,
-                            title: "导出并用巨魔 / 自签安装",
-                            detail: "打包完成后点击「导出 B 服 IPA」保存到「文件」，再用 TrollStore（巨魔商店）、AltStore、SideStore 或常用自签工具安装。"
+                            title: "导出、分享或本机直装",
+                            detail: "打包完成后可保存到「文件」或通过系统分享 / 隔空投送安装（支持 LiveContainer / Sideloadly 等），也可通过本机回环直发 TrollStore（需已开启 URL Scheme）/ SideStore / AltStore。"
                         )
                         Divider().padding(.leading, 62)
 
@@ -62,8 +62,8 @@ struct QuickGuideSheet: View {
                             number: "4",
                             icon: "hand.tap.fill",
                             color: .orange,
-                            title: "进游戏点右上角切换 B 服",
-                            detail: "打开安装好的游戏，在启动界面点击右上角的渠道按钮，切换为「B服」后即可正常使用哔哩哔哩账号登录。"
+                            title: "游戏内极简悬浮控制台",
+                            detail: "登录页点击悬浮标签可切 B 服 / 官服与一键换号；进入游戏后默认切换为侧边极细白条（静置自动淡隐贴边），点击可免重签调节 120Hz、后台混音、独立静音与黑屏挂机，也支持一键临时隐藏并用顶部正中 3 连点或三指长按呼出。"
                         )
                     }
                     .appCard(cornerRadius: 18)
@@ -91,13 +91,31 @@ struct QuickGuideSheet: View {
 
                         faqRow(
                             question: "B 服安装包和官服可以同时装在手机上吗？",
-                            answer: "可以。默认「保留原包名」方便旧版 B 服直接覆盖更新；如需与 App Store 官服共存，在首页「打包设置」中把「应用包名」切为「与官服共存」（com.hypergryph.arknights.bili）或「手动填写」即可，搭配「B 服图标」在桌面一眼区分。"
+                            answer: "可以。在首页「打包方案与定制」直接切换为「官B双开共存」（或新建自定义方案），还可以自由修改桌面显示名称和挑选任意相册图片作为桌面图标（可选叠加右下角 B 角标）。"
+                        )
+                        Divider().padding(.leading, 18)
+
+                        faqRow(
+                            question: "手机里只留一份修补好的 IPA，还能改图标或升级补丁吗？",
+                            answer: "可以。同游戏版本下可直接选择本工具已修补过的 IPA 进行二次修补，工具会自动验证未被第三方篡改，并无损更新最新补丁底座、图标、桌面名、包名或 iPad 分屏开关。仅当游戏本体大版本更新时才需要新的官服砸壳包。"
+                        )
+                        Divider().padding(.leading, 18)
+
+                        faqRow(
+                            question: "怎么隐藏局内侧边白条，隐藏后怎么再呼出？",
+                            answer: "进入游戏后默认在侧边保留一根极细纯白微条（静置 3.5 秒自动淡隐贴边）。点击控制台右上角眼睛图标可临时隐藏 15 分钟 / 1 小时 / 本次启动，或在「面板诊断」切换入口样式；隐藏后可通过「顶部正中连点 3 下」（可切换为左上→右上，且始终兼容三指长按 0.75 秒）随时呼出。"
                         )
                         Divider().padding(.leading, 18)
 
                         faqRow(
                             question: "用 Sideloadly 签名安装后无图标或打不开怎么办？",
-                            answer: "Sideloadly v0.80 在特定 Info.plist 对象数边界下可能导致应用无法打开。请在选择 IPA 前打开首页「打包设置」中的「Sideloadly 兼容」，再签名安装新导出的 -sideloadly-unsigned.ipa。"
+                            answer: "Sideloadly v0.80 在特定 Info.plist 对象数边界下可能导致应用无法打开。请在选择 IPA 前打开首页「打包方案与定制」中的「Sideloadly 兼容」，再签名安装新导出的 IPA。"
+                        )
+                        Divider().padding(.leading, 18)
+
+                        faqRow(
+                            question: "怎么导出才最省空间、不会堆出好几个重复 IPA？",
+                            answer: "同游戏版本与同包名下导出文件名固定不变。点击「保存到『AKPatcher』目录（省空间）」可直接移入系统文件 App 的「我的 iPhone → AKPatcher」并立即释放暂存，下次二次修补时会自动原地覆盖；如需存到 iCloud 或自定义目录保留多份，点击「导出到「文件」（自选位置）」即可。"
                         )
                         Divider().padding(.leading, 18)
 

@@ -379,6 +379,56 @@ public struct IL2CPPAutoResolver: Sendable {
             try? resolveMethodRVA(method: $0.def, imageName: sdkExternalToolsType.imageName, codeGen: codeGenLookup, macho: macho)
         }
 
+        // Optional Unity runtime QoL hooks (never fail or block compatibility if absent/stripped).
+        let setTargetFrameRateRes = resolveOptionalUniqueMethodRVA(
+            metadata: metadata,
+            namespace: "UnityEngine",
+            typeName: "Application",
+            methodName: "set_targetFrameRate",
+            paramCount: 1,
+            codeGen: codeGenLookup,
+            metaReg: metaReg,
+            macho: macho
+        ) { retType, paramTypes in
+            retType.typeEnum == 0x01 && paramTypes.count == 1 && paramTypes[0].typeEnum == 0x08 // void (int32)
+        }
+        let setVSyncCountRes = resolveOptionalUniqueMethodRVA(
+            metadata: metadata,
+            namespace: "UnityEngine",
+            typeName: "QualitySettings",
+            methodName: "set_vSyncCount",
+            paramCount: 1,
+            codeGen: codeGenLookup,
+            metaReg: metaReg,
+            macho: macho
+        ) { retType, paramTypes in
+            retType.typeEnum == 0x01 && paramTypes.count == 1 && paramTypes[0].typeEnum == 0x08 // void (int32)
+        }
+        let setAudioVolumeRes = resolveOptionalUniqueMethodRVA(
+            metadata: metadata,
+            namespace: "UnityEngine",
+            typeName: "AudioListener",
+            methodName: "set_volume",
+            paramCount: 1,
+            codeGen: codeGenLookup,
+            metaReg: metaReg,
+            macho: macho
+        ) { retType, paramTypes in
+            retType.typeEnum == 0x01 && paramTypes.count == 1 && paramTypes[0].typeEnum == 0x0c // void (float)
+        }
+        let setAudioPauseRes = resolveOptionalUniqueMethodRVA(
+            metadata: metadata,
+            namespace: "UnityEngine",
+            typeName: "AudioListener",
+            methodName: "set_pause",
+            paramCount: 1,
+            codeGen: codeGenLookup,
+            metaReg: metaReg,
+            macho: macho
+        ) { retType, paramTypes in
+            retType.typeEnum == 0x01 && paramTypes.count == 1 && paramTypes[0].typeEnum == 0x02 // void (bool)
+        }
+
         // 7. Dynamically resolve `U8.SDK.SDKMeta` field offsets & host member offsets used by `ABRuntime.m`,
         // while verifying instance sizes cover those resolved byte offsets.
         let verifiedSDKMetaFields = try verifySDKMetaLayout(
@@ -606,6 +656,10 @@ public struct IL2CPPAutoResolver: Sendable {
             .init(key: "clearAuthStatusFn", label: "U8SDKInterface.ClearAuthStatus", rva: clearAuthRVA, strategy: "CodeGenModule + 唯一签名匹配"),
             .init(key: "clearLoginStatusFn", label: "U8SDKInterface.ClearLoginStatus", rva: clearLoginRVA, strategy: "CodeGenModule + 唯一签名匹配"),
             .init(key: "getCurrentSceneFn", label: "GameFlowController.get_currentScene", rva: getCurrentSceneRVA, strategy: "CodeGenModule + 唯一签名匹配"),
+            .init(key: "setTargetFrameRateFn", label: "Application.set_targetFrameRate（可选）", rva: setTargetFrameRateRes.rva, strategy: setTargetFrameRateRes.strategy, candidateCount: setTargetFrameRateRes.rva > 0 ? 1 : 0),
+            .init(key: "setVSyncCountFn", label: "QualitySettings.set_vSyncCount（可选）", rva: setVSyncCountRes.rva, strategy: setVSyncCountRes.strategy, candidateCount: setVSyncCountRes.rva > 0 ? 1 : 0),
+            .init(key: "setAudioVolumeFn", label: "AudioListener.set_volume（可选）", rva: setAudioVolumeRes.rva, strategy: setAudioVolumeRes.strategy, candidateCount: setAudioVolumeRes.rva > 0 ? 1 : 0),
+            .init(key: "setAudioPauseFn", label: "AudioListener.set_pause（可选）", rva: setAudioPauseRes.rva, strategy: setAudioPauseRes.strategy, candidateCount: setAudioPauseRes.rva > 0 ? 1 : 0),
         ]
 
         let sdkMetaMin = verifiedSDKMetaFields.resolvedOffsets.min() ?? 0x10
@@ -647,7 +701,11 @@ public struct IL2CPPAutoResolver: Sendable {
             sdkMetaCtorFn: sdkMetaCtorRVA,
             clearAuthStatusFn: clearAuthRVA,
             clearLoginStatusFn: clearLoginRVA,
-            getCurrentSceneFn: getCurrentSceneRVA
+            getCurrentSceneFn: getCurrentSceneRVA,
+            setTargetFrameRateFn: setTargetFrameRateRes.rva,
+            setVSyncCountFn: setVSyncCountRes.rva,
+            setAudioVolumeFn: setAudioVolumeRes.rva,
+            setAudioPauseFn: setAudioPauseRes.rva
         )
         try offsets.validateRequiredNonZero()
 
@@ -655,7 +713,7 @@ public struct IL2CPPAutoResolver: Sendable {
             schema: 1,
             name: "自动定位 · \(hostProfile.version) (build \(hostProfile.build))",
             revision: "7.5-\(hostProfile.version)-auto-il2cpp",
-            bundleID: hostProfile.bundleID,
+            bundleID: hostProfile.canonicalHostBundleID,
             version: hostProfile.version,
             build: hostProfile.build,
             unityUUID: unityUUID,
@@ -1035,6 +1093,7 @@ public struct IL2CPPAutoResolver: Sendable {
         let dataDecodedVA: UInt64?
         let attrs: UInt16
         let typeEnum: UInt8
+        let isByRef: Bool
 
         var isStaticField: Bool { (attrs & 0x0010) != 0 }
     }
@@ -1063,7 +1122,14 @@ public struct IL2CPPAutoResolver: Sendable {
         let bits = macho.readUInt32LE(atFileOffset: off + 8)
         let attrs = UInt16(bits & 0xFFFF)
         let typeEnum = UInt8((bits >> 16) & 0xFF)
-        return DecodedIl2CppType(dataRaw: dataRaw, dataDecodedVA: dataDecodedVA, attrs: attrs, typeEnum: typeEnum)
+        let isByRef = ((bits >> 29) & 1) != 0
+        return DecodedIl2CppType(
+            dataRaw: dataRaw,
+            dataDecodedVA: dataDecodedVA,
+            attrs: attrs,
+            typeEnum: typeEnum,
+            isByRef: isByRef
+        )
     }
 
     private func readCompiledFieldOffsets(
@@ -1851,7 +1917,7 @@ public struct IL2CPPAutoResolver: Sendable {
                 }
                 pTypes.append(pt)
             }
-            if ok && signaturePredicate(retType, pTypes) {
+            if ok && !retType.isByRef && pTypes.allSatisfy({ !$0.isByRef }) && signaturePredicate(retType, pTypes) {
                 verified.append(cand)
             }
         }
@@ -1861,6 +1927,56 @@ public struct IL2CPPAutoResolver: Sendable {
             )
         }
         return only
+    }
+
+    private func resolveOptionalUniqueMethodRVA(
+        metadata: GlobalMetadataParser,
+        namespace: String,
+        typeName: String,
+        methodName: String,
+        paramCount: Int,
+        codeGen: CodeGenLookup,
+        metaReg: MetadataRegistrationInfo,
+        macho: MachOImageReader,
+        signaturePredicate: (_ returnType: DecodedIl2CppType, _ paramTypes: [DecodedIl2CppType]) -> Bool
+    ) -> (rva: UInt64, strategy: String) {
+        let types = metadata.findTypes(namespace: namespace, name: typeName)
+        guard types.count == 1, let type = types.first else {
+            return (0, "未找到类型（可选，跳过）")
+        }
+        let candidates = metadata.findMethods(in: type.index, name: methodName, paramCount: paramCount)
+        var verified: [GlobalMetadataParser.MethodLookup] = []
+        for cand in candidates {
+            guard (cand.def.flags & GlobalMetadataParser.MethodDef.attributeStatic) != 0 else {
+                continue
+            }
+            guard let retType = try? readIl2CppType(atTypeIndex: cand.def.returnType, metaReg: metaReg, macho: macho) else {
+                continue
+            }
+            let params = metadata.parameters(for: cand.def)
+            guard params.count == paramCount else { continue }
+            var pTypes: [DecodedIl2CppType] = []
+            pTypes.reserveCapacity(params.count)
+            var ok = true
+            for p in params {
+                guard let pt = try? readIl2CppType(atTypeIndex: p.typeIndex, metaReg: metaReg, macho: macho) else {
+                    ok = false
+                    break
+                }
+                pTypes.append(pt)
+            }
+            if ok && !retType.isByRef && pTypes.allSatisfy({ !$0.isByRef }) && signaturePredicate(retType, pTypes) {
+                verified.append(cand)
+            }
+        }
+        guard verified.count == 1, let only = verified.first else {
+            return (0, "未找到唯一签名（可选，跳过）")
+        }
+        if let rva = try? resolveMethodRVA(method: only.def, imageName: type.imageName, codeGen: codeGen, macho: macho),
+           rva > 0, (rva & 3) == 0 {
+            return (rva, "CodeGenModule + 可选唯一签名匹配")
+        }
+        return (0, "函数指针未解析（可选，跳过）")
     }
 
     private func findUniqueOptionalMethod(
@@ -1923,11 +2039,14 @@ private final class GlobalMetadataParser {
     }
 
     struct MethodDef {
+        static let attributeStatic: UInt16 = 0x0010 // METHOD_ATTRIBUTE_STATIC
+
         let name: String
         let declaringType: Int
         let returnType: Int
         let parameterStart: Int
         let token: UInt32
+        let flags: UInt16
         let parameterCount: Int
     }
 
@@ -2418,6 +2537,7 @@ private final class GlobalMetadataParser {
         let shift = methodFieldShift
         let paramStart = Int(Self.readInt32LE(data, at: base + 0x0C + shift))
         let token = Self.readUInt32LE(data, at: base + 0x14 + shift)
+        let flags = Self.readUInt16LE(data, at: base + 0x18 + shift)
         let paramCount = Int(Self.readUInt16LE(data, at: base + 0x1E + shift))
         return MethodDef(
             name: string(at: nameIdx),
@@ -2425,6 +2545,7 @@ private final class GlobalMetadataParser {
             returnType: returnType,
             parameterStart: paramStart,
             token: token,
+            flags: flags,
             parameterCount: paramCount
         )
     }

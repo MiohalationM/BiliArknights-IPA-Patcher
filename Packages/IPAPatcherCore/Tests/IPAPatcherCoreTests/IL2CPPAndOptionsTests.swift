@@ -269,7 +269,7 @@ final class IL2CPPAndOptionsTests: XCTestCase {
         )
 
         XCTAssertFalse(result.appliedCustomBiliIcons)
-        XCTAssertTrue(result.suggestedExportFilename.contains("-origicon-"))
+        XCTAssertEqual(result.suggestedExportFilename, "Arknights-\(host.version)-b\(host.build)-bili.ipa")
         XCTAssertFalse(result.addedEntries.contains { $0.contains("ABAppIcon") })
 
         // Verify unmodified host binaries were NOT re-deflated (only UnityFramework + Info.plist modified!).
@@ -351,7 +351,7 @@ final class IL2CPPAndOptionsTests: XCTestCase {
         )
         XCTAssertEqual(result.adaptationMode, .manualCustomProfile)
         XCTAssertEqual(result.revision, "7.5-2.9.0-manual-r1")
-        XCTAssertEqual(result.suggestedExportFilename, "Arknights-2.9.0-b99-bili-unsigned.ipa")
+        XCTAssertEqual(result.suggestedExportFilename, "Arknights-2.9.0-b99-bili.ipa")
 
         // Second run into same outputDir with default `overwriteExistingOutput = false` MUST refuse without deleting first output!
         let firstSHA = try FileHasher.sha256Hex(of: result.outputURL)
@@ -383,7 +383,7 @@ final class IL2CPPAndOptionsTests: XCTestCase {
         XCTAssertFalse(name.contains("\\"))
         XCTAssertFalse(name.contains(".."))
         XCTAssertTrue(name.hasPrefix("Arknights-"))
-        XCTAssertTrue(name.hasSuffix("-unsigned.ipa"))
+        XCTAssertTrue(name.hasSuffix("-bili.ipa"))
     }
 
     func testUniversalAutoAdaptationEndToEndAndSelfCheckWithoutLegacyBaseline() throws {
@@ -528,7 +528,7 @@ final class IL2CPPAndOptionsTests: XCTestCase {
         XCTAssertNotNil(profile.unityTextSHA256)
 
         let comparisons = IL2CPPAutoResolver.compare(resolved: profile.il2cppOffsets, against: validFixture.expectedOffsets)
-        XCTAssertEqual(comparisons.count, 14)
+        XCTAssertEqual(comparisons.count, 18)
         XCTAssertTrue(comparisons.allSatisfy(\.isMatch))
 
         let sdkInterfaceItem = try XCTUnwrap(report.items.first { $0.key == "sdkInterfaceClassSlot" })
@@ -993,6 +993,96 @@ final class IL2CPPAndOptionsTests: XCTestCase {
             "Expected missing SDKMeta instance_size reason, got: \(report.unverifiedReasons)"
         )
     }
+
+    func testOptionalUnityQoLOffsetsResolveRoundTripAndValidate() throws {
+        let host = HostIPAProfile(
+            sourceFileName: "Arknights-2.9.99-qol.ipa",
+            sourceFileSize: 123_456,
+            appRoot: "Payload/Arknights.app/",
+            displayName: "明日方舟",
+            bundleID: "com.hypergryph.arknights",
+            version: "2.9.99",
+            build: "120",
+            executableName: "Arknights",
+            minimumOSVersion: "13.0",
+            entryCount: 10,
+            binaries: []
+        )
+        let fixture = try SyntheticIL2CPPFixture.build(
+            useChainedFixups: true,
+            networkConfigStringFields: 12,
+            networkConfigDevOffsetOverride: nil,
+            networkConfigSizeOverride: nil,
+            emitAmbiguousDoubleIntersect: false,
+            emitDuplicateNetworkerSlotInDataConst: false,
+            includeOptionalUnityQoLMethods: true
+        )
+        let report = try IL2CPPAutoResolver().resolve(
+            globalMetadataData: fixture.globalMetadata,
+            unityFrameworkData: fixture.unityFramework,
+            hostProfile: host
+        )
+        XCTAssertTrue(report.isConfirmedCompatible)
+        let profile = try XCTUnwrap(report.profile)
+        XCTAssertEqual(profile.il2cppOffsets.setTargetFrameRateFn, 0x4780)
+        XCTAssertEqual(profile.il2cppOffsets.setAudioVolumeFn, 0x4800)
+
+        // JSON & binary ABRuntimeProfile.plist round-trip.
+        let jsonData = try profile.encodeToPrettyJSONData()
+        let fromJSON = try RuntimeOffsetProfile.decode(from: jsonData)
+        XCTAssertEqual(fromJSON.il2cppOffsets.setTargetFrameRateFn, 0x4780)
+        XCTAssertEqual(fromJSON.il2cppOffsets.setAudioVolumeFn, 0x4800)
+
+        let plistData = try profile.encodeToRuntimeProfilePlistData()
+        let fromPlist = try RuntimeOffsetProfile.decode(from: plistData)
+        XCTAssertEqual(fromPlist.il2cppOffsets.setTargetFrameRateFn, 0x4780)
+        XCTAssertEqual(fromPlist.il2cppOffsets.setAudioVolumeFn, 0x4800)
+
+        // Mach-O validator accepts valid optional RVAs and rejects misaligned/out-of-bounds optional RVAs.
+        XCTAssertTrue(MachOParser.validateRuntimeOffsets(profile.il2cppOffsets, againstMachOData: fixture.unityFramework).isEmpty)
+
+        let badOptionalOffsets = IL2CPPOffsetSet(
+            sdkInterfaceClassSlot: profile.il2cppOffsets.sdkInterfaceClassSlot,
+            sdkExternalToolsClassSlot: profile.il2cppOffsets.sdkExternalToolsClassSlot,
+            sdkMetaClassSlot: profile.il2cppOffsets.sdkMetaClassSlot,
+            networkerTypeSlot: profile.il2cppOffsets.networkerTypeSlot,
+            networkerExpectedClass: profile.il2cppOffsets.networkerExpectedClass,
+            gameFlowClassSlot: profile.il2cppOffsets.gameFlowClassSlot,
+            getNetworkConfigFn: profile.il2cppOffsets.getNetworkConfigFn,
+            overrideNetworkOptionsFn: profile.il2cppOffsets.overrideNetworkOptionsFn,
+            createStringFn: profile.il2cppOffsets.createStringFn,
+            internalSDKMetaFn: profile.il2cppOffsets.internalSDKMetaFn,
+            sdkMetaCtorFn: profile.il2cppOffsets.sdkMetaCtorFn,
+            clearAuthStatusFn: profile.il2cppOffsets.clearAuthStatusFn,
+            clearLoginStatusFn: profile.il2cppOffsets.clearLoginStatusFn,
+            getCurrentSceneFn: profile.il2cppOffsets.getCurrentSceneFn,
+            setTargetFrameRateFn: 0x4782, // unaligned!
+            setAudioVolumeFn: 0x9000      // outside __TEXT.__text!
+        )
+        let mismatches = MachOParser.validateRuntimeOffsets(badOptionalOffsets, againstMachOData: fixture.unityFramework)
+        XCTAssertEqual(mismatches.count, 2)
+
+        // Non-static methods with matching names/signatures MUST be skipped (never bound as static C function pointers).
+        let nonStaticFixture = try SyntheticIL2CPPFixture.build(
+            useChainedFixups: true,
+            networkConfigStringFields: 12,
+            networkConfigDevOffsetOverride: nil,
+            networkConfigSizeOverride: nil,
+            emitAmbiguousDoubleIntersect: false,
+            emitDuplicateNetworkerSlotInDataConst: false,
+            includeOptionalUnityQoLMethods: true,
+            optionalUnityQoLMethodsStatic: false
+        )
+        let nonStaticReport = try IL2CPPAutoResolver().resolve(
+            globalMetadataData: nonStaticFixture.globalMetadata,
+            unityFrameworkData: nonStaticFixture.unityFramework,
+            hostProfile: host
+        )
+        XCTAssertTrue(nonStaticReport.isConfirmedCompatible)
+        let nonStaticProfile = try XCTUnwrap(nonStaticReport.profile)
+        XCTAssertEqual(nonStaticProfile.il2cppOffsets.setTargetFrameRateFn, 0)
+        XCTAssertEqual(nonStaticProfile.il2cppOffsets.setAudioVolumeFn, 0)
+    }
 }
 
 // MARK: - Synthetic IL2CPP v29 + ARM64 Mach-O Fixture Builder (with Parameters, FieldOffsets & TypeDefinitionSizes)
@@ -1019,7 +1109,9 @@ private struct SyntheticIL2CPPFixture {
         overrideIsNativePluginTypeIndex: Int32? = nil,
         overrideSDKMetaFieldTypeIndex: Int32? = nil,
         overrideNetworkerConfigsTypeIndex: Int32? = nil,
-        omitSDKMetaInstanceSize: Bool = false
+        omitSDKMetaInstanceSize: Bool = false,
+        includeOptionalUnityQoLMethods: Bool = false,
+        optionalUnityQoLMethodsStatic: Bool = true
     ) throws -> SyntheticIL2CPPFixture {
         var strBytes = Data([0])
         var strMap: [String: UInt32] = ["": 0]
@@ -1169,6 +1261,8 @@ private struct SyntheticIL2CPPFixture {
         let pOverrideNet = addParams([8, 13])         // (NetworkOverride, int32)
         let pSDKMetaCtorStr = addParams([0])          // (string)
         let pSDKMetaCtorInt = addParams([13])         // decoy 1-param overload (int32) to prove typed signature match!
+        let pInt32 = addParams([13])                  // (int32) for Application.set_targetFrameRate
+        let pFloat = addParams([21])                  // (float / R4) for AudioListener.set_volume
 
         struct MethodSpecIn {
             let name: String
@@ -1176,9 +1270,28 @@ private struct SyntheticIL2CPPFixture {
             let returnType: Int32
             let paramStart: Int32
             let token: UInt32
+            let flags: UInt16
             let paramCount: UInt16
+
+            init(
+                name: String,
+                declaringType: Int32,
+                returnType: Int32,
+                paramStart: Int32,
+                token: UInt32,
+                flags: UInt16 = 0,
+                paramCount: UInt16
+            ) {
+                self.name = name
+                self.declaringType = declaringType
+                self.returnType = returnType
+                self.paramStart = paramStart
+                self.token = token
+                self.flags = flags
+                self.paramCount = paramCount
+            }
         }
-        let methodsIn: [MethodSpecIn] = [
+        var methodsIn: [MethodSpecIn] = [
             // mscorlib.dll
             .init(name: "CreateStringForSByteConstructor", declaringType: 0, returnType: 0, paramStart: pCreateString, token: 0x0600_0001, paramCount: 2),
             // Assembly-CSharp.dll
@@ -1194,6 +1307,11 @@ private struct SyntheticIL2CPPFixture {
             .init(name: ".ctor", declaringType: 6, returnType: 11, paramStart: pSDKMetaCtorStr, token: 0x0600_000A, paramCount: 1), // real string overload!
             .init(name: "get_currentScene", declaringType: 7, returnType: 0, paramStart: 0, token: 0x0600_000B, paramCount: 0),
         ]
+        if includeOptionalUnityQoLMethods {
+            let qolFlags: UInt16 = optionalUnityQoLMethodsStatic ? 0x0010 : 0x0000
+            methodsIn.append(.init(name: "set_targetFrameRate", declaringType: 10, returnType: 11, paramStart: pInt32, token: 0x0600_000C, flags: qolFlags, paramCount: 1))
+            methodsIn.append(.init(name: "set_volume", declaringType: 11, returnType: 11, paramStart: pFloat, token: 0x0600_000D, flags: qolFlags, paramCount: 1))
+        }
 
         struct TypeDefIn {
             let ns: String
@@ -1205,7 +1323,7 @@ private struct SyntheticIL2CPPFixture {
             let methodStart: Int32
             let methodCount: UInt16
         }
-        let typeDefsIn: [TypeDefIn] = [
+        var typeDefsIn: [TypeDefIn] = [
             .init(ns: "System", name: "String", byvalTypeIdx: 0, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 0, methodCount: 1),
             .init(ns: "Torappu", name: "Singleton`1", byvalTypeIdx: 1, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 1, methodCount: 1),
             .init(ns: "Torappu.Network", name: "NetworkConfig", byvalTypeIdx: 2, parentIdx: -1, fieldStart: netCfgFieldStart, fieldCount: netCfgFieldCount, methodStart: 0, methodCount: 0),
@@ -1217,6 +1335,10 @@ private struct SyntheticIL2CPPFixture {
             .init(ns: "Torappu.Network", name: "NetworkOverride", byvalTypeIdx: 8, parentIdx: -1, fieldStart: netOverrideFieldStart, fieldCount: netOverrideFieldCount, methodStart: 0, methodCount: 0),
             .init(ns: "System", name: "Nullable`1", byvalTypeIdx: 17, parentIdx: -1, fieldStart: nullableFieldStart, fieldCount: nullableFieldCount, methodStart: 0, methodCount: 0),
         ]
+        if includeOptionalUnityQoLMethods {
+            typeDefsIn.append(.init(ns: "UnityEngine", name: "Application", byvalTypeIdx: 22, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 12, methodCount: 1))
+            typeDefsIn.append(.init(ns: "UnityEngine", name: "AudioListener", byvalTypeIdx: 23, parentIdx: -1, fieldStart: 0, fieldCount: 0, methodStart: 13, methodCount: 1))
+        }
 
         let imgMscorlibNameIdx = addStr("mscorlib.dll")
         let imgCSharpNameIdx = addStr("Assembly-CSharp.dll")
@@ -1256,6 +1378,7 @@ private struct SyntheticIL2CPPFixture {
             putI32(&rec, at: 0x08, m.returnType)
             putI32(&rec, at: 0x0C, m.paramStart)
             putU32(&rec, at: 0x14, m.token)
+            putU16(&rec, at: 0x18, m.flags)
             putU16(&rec, at: 0x1E, m.paramCount)
             meta.append(rec)
         }
@@ -1311,7 +1434,7 @@ private struct SyntheticIL2CPPFixture {
         var img1 = Data(count: 40)
         putU32(&img1, at: 0x00, imgCSharpNameIdx)
         putI32(&img1, at: 0x08, 1)
-        putU32(&img1, at: 0x0C, 9)
+        putU32(&img1, at: 0x0C, UInt32(typeDefsIn.count - 1))
         meta.append(img0)
         meta.append(img1)
         putU32(&meta, at: 0xA8, finalImagesOff)
@@ -1350,6 +1473,8 @@ private struct SyntheticIL2CPPFixture {
         let rvaSDKMetaCtorReal: UInt64 = 0x4600
         let rvaGetCurrentScene: UInt64 = 0x4680
         let rvaGenericSingletonGetInst: UInt64 = 0x4700
+        let rvaSetTargetFrameRate: UInt64 = 0x4780
+        let rvaSetAudioVolume: UInt64 = 0x4800
 
         let slotSDKInterface: UInt64 = 0x8010
         let slotSDKExternal: UInt64 = 0x8020
@@ -1407,11 +1532,15 @@ private struct SyntheticIL2CPPFixture {
         putU64(&macho, at: Int(mscorlibPtrsRVA), encodePtr(rvaCreateString))
 
         let csharpPtrsRVA: UInt64 = 0x8120
-        let csharpRVAs: [UInt64] = [
+        var csharpRVAs: [UInt64] = [
             rvaSingletonGetInst, rvaGetNetConfig, rvaOverrideNet,
             rvaSDKInterfaceGetInst, rvaInternalSDKMeta, rvaClearAuth, rvaClearLogin,
             rvaSDKExternalGetInst, rvaSDKMetaCtorDecoy, rvaSDKMetaCtorReal, rvaGetCurrentScene,
         ]
+        if includeOptionalUnityQoLMethods {
+            csharpRVAs.append(rvaSetTargetFrameRate)
+            csharpRVAs.append(rvaSetAudioVolume)
+        }
         for (i, fn) in csharpRVAs.enumerated() {
             putU64(&macho, at: Int(csharpPtrsRVA) + i * 8, encodePtr(fn))
         }
@@ -1466,6 +1595,9 @@ private struct SyntheticIL2CPPFixture {
             (nullableBoolGenericClassRVA, 0x15, 0, true), // 18: GENERICINST System.Nullable<bool>
             (5, 0x12, 0x0010, false),                  // 19: STATIC CLASS SDKExternalTools
             (0, 0x1c, 0x0010, false),                  // 20: STATIC OBJECT (managed reference)
+            (0, 0x0c, 0, false),                       // 21: R4 (float)
+            (10, 0x12, 0, false),                      // 22: CLASS UnityEngine.Application
+            (11, 0x12, 0, false),                      // 23: CLASS UnityEngine.AudioListener
         ]
         let typesPtrArrayRVA: UInt64 = 0x9800
         for (i, tc) in typeConfigs.enumerated() {
@@ -1692,7 +1824,9 @@ private struct SyntheticIL2CPPFixture {
             sdkMetaCtorFn: rvaSDKMetaCtorReal,
             clearAuthStatusFn: rvaClearAuth,
             clearLoginStatusFn: rvaClearLogin,
-            getCurrentSceneFn: rvaGetCurrentScene
+            getCurrentSceneFn: rvaGetCurrentScene,
+            setTargetFrameRateFn: (includeOptionalUnityQoLMethods && optionalUnityQoLMethodsStatic) ? rvaSetTargetFrameRate : 0,
+            setAudioVolumeFn: (includeOptionalUnityQoLMethods && optionalUnityQoLMethodsStatic) ? rvaSetAudioVolume : 0
         )
 
         return SyntheticIL2CPPFixture(

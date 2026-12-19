@@ -141,7 +141,7 @@ final class MachOAndKitTests: XCTestCase {
         XCTAssertEqual(kits.count, 1)
         let kit = kits[0]
         XCTAssertEqual(kit.manifestSHA256, BuiltInKitRepository.lockedManifestSHA256)
-        XCTAssertEqual(kit.manifest.revision, "7.5-2.7.91-bridge-carrier-r7")
+        XCTAssertEqual(kit.manifest.revision, BuiltInKitRepository.activeRevision)
         XCTAssertEqual(kit.manifest.version, "2.7.91")
         XCTAssertEqual(kit.manifest.build, "76")
         XCTAssertEqual(kit.payloadEntryCount, 206)
@@ -184,7 +184,7 @@ final class MachOAndKitTests: XCTestCase {
         guard case .matched(let config) = matchResult else {
             return XCTFail("Expected exact match")
         }
-        XCTAssertEqual(config.manifest.revision, "7.5-2.7.91-bridge-carrier-r7")
+        XCTAssertEqual(config.manifest.revision, BuiltInKitRepository.activeRevision)
 
         // 2. Incompatible IPA (encrypted + wrong bundleID) — must NOT emit legacy version/build mismatches!
         var badConfig = SyntheticIPABuilder.Configuration()

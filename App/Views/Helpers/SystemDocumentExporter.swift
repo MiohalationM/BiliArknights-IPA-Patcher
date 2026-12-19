@@ -34,6 +34,43 @@ final class SystemDocumentPickerPresenter: NSObject, UIDocumentPickerDelegate, U
         )
     }
 
+    func presentImageImporter(
+        onPick: @escaping (URL) -> Void,
+        onCancel: @escaping () -> Void,
+        onPresentationFailure: @escaping (String) -> Void
+    ) {
+        presentOpeningPicker(
+            contentTypes: [.image, .png, .jpeg, .heic],
+            onPick: onPick,
+            onCancel: onCancel,
+            onPresentationFailure: onPresentationFailure
+        )
+    }
+
+    func presentShareSheet(
+        fileURL: URL,
+        onFailure: @escaping (String) -> Void
+    ) {
+        guard let presenter = Self.topViewController(),
+              !presenter.isBeingPresented,
+              !presenter.isBeingDismissed else {
+            onFailure("当前窗口正在切换，请稍后再试打开系统分享菜单。")
+            return
+        }
+        let activity = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+        if let popover = activity.popoverPresentationController {
+            popover.sourceView = presenter.view
+            popover.sourceRect = CGRect(
+                x: presenter.view.bounds.midX,
+                y: presenter.view.bounds.maxY - 60,
+                width: 1,
+                height: 1
+            )
+            popover.permittedArrowDirections = []
+        }
+        presenter.present(activity, animated: true)
+    }
+
     private func presentOpeningPicker(
         contentTypes: [UTType],
         onPick: @escaping (URL) -> Void,

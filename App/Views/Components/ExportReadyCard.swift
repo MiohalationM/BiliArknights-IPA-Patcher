@@ -5,7 +5,17 @@ struct ExportReadyCard: View {
     let result: PatchExecutionResult
     let exportedFileName: String?
     let exportNotice: String?
+    let isSavedInAppDocuments: Bool
+    let savedToAppDocumentsBanner: String?
+    let existingAppDocumentsFileExists: Bool
+    let isSavingToAppDocuments: Bool
+    let availableDirectInstallers: [DirectInstallerTarget]
+    let directInstallNotice: String?
+    let isStartingDirectInstall: Bool
+    let onDirectInstall: (DirectInstallerTarget) -> Void
     let onExport: () -> Void
+    let onSaveToAppDocuments: () -> Void
+    let onShare: () -> Void
     let onDeleteAndFreeSpace: () -> Void
     let onSelectAnother: () -> Void
 
@@ -28,8 +38,17 @@ struct ExportReadyCard: View {
                         Text(exportedFileName != nil ? "已保存到「文件」" : "打包完成")
                             .font(.headline)
                         adaptationBadge
+                        if result.isRepatchOfSelfPatchedIPA {
+                            StatusPill(text: "二次修补", color: AppTheme.brandCyan)
+                        }
                     }
-                    Text("安装包已通过完整性校验，安全暂存在本机。")
+                    Text(
+                        isSavedInAppDocuments
+                            ? "已移入「我的 iPhone → AKPatcher」目录，本地暂存空间已释放。"
+                            : (result.isRepatchOfSelfPatchedIPA
+                               ? "已基于本工具修补包完成无损更新与完整性校验，可直接覆盖安装。"
+                               : "安装包已通过完整性校验，安全暂存在本机。")
+                    )
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -37,8 +56,42 @@ struct ExportReadyCard: View {
                 Spacer(minLength: 0)
             }
 
-            // Exported confirmation or notice
-            if let exportedFileName {
+            // Exported confirmation / direct install notice / warning notice
+            if let directInstallNotice {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "bolt.horizontal.circle.fill")
+                        .foregroundStyle(AppTheme.brandCyan)
+                        .padding(.top, 1)
+                    Text(directInstallNotice)
+                        .font(.footnote)
+                        .foregroundStyle(.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(AppTheme.brandCyan.opacity(0.12))
+                )
+            }
+
+            if let savedToAppDocumentsBanner {
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.green)
+                        .padding(.top, 1)
+                    Text(savedToAppDocumentsBanner)
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.green)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(12)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.green.opacity(0.12))
+                )
+            } else if let exportedFileName {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.green)
@@ -76,12 +129,10 @@ struct ExportReadyCard: View {
                     .foregroundStyle(AppTheme.brandCyan)
                     .padding(.top, 1)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("下一步怎么安装？")
+                    Text("下一步怎么安装与开启控制台？")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text(exportedFileName != nil
-                         ? "文件已保存到「文件」，直接用巨魔商店（TrollStore）或自签工具安装即可；打开游戏在启动页点右上角按钮即可切到 B 服登录。"
-                         : "点下方按钮导出 IPA 后，用巨魔商店（TrollStore）或自签工具安装；打开游戏在启动页点右上角按钮即可切到 B 服登录。")
+                    Text("安装后启动游戏，在登录页点悬浮标签可切 B 服 / 官服与配置；进入游戏后自动切换为侧边极细白条（静置淡隐贴边），点击可随时调 120Hz、静音与黑屏挂机，也能在面板里一键临时隐藏。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -102,7 +153,7 @@ struct ExportReadyCard: View {
                 statTile(icon: "internaldrive", title: "安装包大小", value: formattedBytes(result.outputBytes))
                 statTile(icon: "clock", title: "处理耗时", value: String(format: "%.1f 秒", result.durationSeconds))
                 statTile(icon: "tag", title: "游戏版本", value: result.hostProfile.version)
-                statTile(icon: "app.badge", title: "桌面图标", value: result.appliedCustomBiliIcons ? "B 服图标" : "保留原版")
+                statTile(icon: "app.badge", title: "桌面图标", value: iconModeLabel)
             }
 
             // Collapsible technical packaging details
@@ -110,7 +161,16 @@ struct ExportReadyCard: View {
                 VStack(spacing: 8) {
                     metricRow("输出文件名", value: result.suggestedExportFilename, monospaced: true)
                     metricRow("输出包名", value: result.outputBundleID, monospaced: true)
+                    if let displayName = result.outputDisplayName {
+                        metricRow("桌面名称", value: displayName)
+                    }
+                    if result.enabledIPadMultitasking {
+                        metricRow("iPad 多任务", value: "已解锁分屏与台前调度")
+                    }
                     metricRow("完整版本", value: "\(result.hostProfile.version) (Build \(result.hostProfile.build))", monospaced: true)
+                    if result.isRepatchOfSelfPatchedIPA {
+                        metricRow("修补模式", value: "本工具修补包二次更新（原版本 \(result.previousPackagingRevision ?? "未知")）")
+                    }
                     metricRow("适配方式", value: result.adaptationMode.detailTitle)
                     metricRow("补丁版本", value: result.revision, monospaced: true)
                     metricRow(
@@ -123,22 +183,102 @@ struct ExportReadyCard: View {
             .font(.footnote.weight(.medium))
             .foregroundStyle(.secondary)
 
-            // Primary & secondary actions
+            // Primary universal export CTA (self-chosen Files location) + 1-tap overwrite in App Documents
             VStack(spacing: 10) {
                 Button(action: onExport) {
                     Label(
-                        exportedFileName != nil ? "再次导出 B 服 IPA" : "导出 B 服 IPA",
+                        isSavedInAppDocuments
+                            ? "另存一份到「文件」（自选位置）"
+                            : (exportedFileName != nil ? "再次导出到「文件」（自选位置）" : "导出到「文件」（自选位置）"),
                         systemImage: "square.and.arrow.up"
                     )
                 }
                 .buttonStyle(AppPrimaryButtonStyle())
+                .disabled(isSavingToAppDocuments)
 
-                Button(role: .destructive) {
-                    showDeleteConfirmation = true
-                } label: {
-                    Label("清理暂存文件（释放 \(formattedBytes(result.outputBytes))）", systemImage: "trash")
+                if !isSavedInAppDocuments {
+                    Button(action: onSaveToAppDocuments) {
+                        HStack(spacing: 8) {
+                            if isSavingToAppDocuments {
+                                ProgressView().controlSize(.mini).tint(.green)
+                            } else {
+                                Image(systemName: existingAppDocumentsFileExists ? "arrow.triangle.2.circlepath.doc.on.clipboard" : "folder.badge.plus")
+                            }
+                            Text(
+                                existingAppDocumentsFileExists
+                                    ? "覆盖保存到『AKPatcher』目录（省空间）"
+                                    : "保存到『AKPatcher』目录（省空间）"
+                            )
+                        }
+                    }
+                    .buttonStyle(AppSecondaryButtonStyle(tint: .green))
+                    .disabled(isSavingToAppDocuments)
+
+                    Text(
+                        existingAppDocumentsFileExists
+                            ? "「我的 iPhone → AKPatcher」已有同名文件，点击直接原地覆盖并清空暂存（不留副本）。"
+                            : "直接移入「我的 iPhone → AKPatcher」并清空暂存；下次同版本二次修补可直接覆盖。"
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(AppSecondaryButtonStyle(tint: .red))
+
+                // Detected third-party direct installers (SideStore / AltStore) + opt-in TrollStore loopback transfer
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("本机离线回环直装")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 2)
+
+                    ForEach(availableDirectInstallers) { target in
+                        Button {
+                            onDirectInstall(target)
+                        } label: {
+                            HStack(spacing: 8) {
+                                if isStartingDirectInstall {
+                                    ProgressView().controlSize(.mini).tint(AppTheme.brandCyan)
+                                } else {
+                                    Image(systemName: target.systemImage)
+                                }
+                                Text(target.actionTitle)
+                            }
+                        }
+                        .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan))
+                        .disabled(isStartingDirectInstall || isSavingToAppDocuments)
+                    }
+
+                    Button {
+                        onDirectInstall(.trollStore)
+                    } label: {
+                        HStack(spacing: 8) {
+                            if isStartingDirectInstall {
+                                ProgressView().controlSize(.mini).tint(AppTheme.brandCyan)
+                            } else {
+                                Image(systemName: DirectInstallerTarget.trollStore.systemImage)
+                            }
+                            Text(DirectInstallerTarget.trollStore.actionTitle)
+                        }
+                    }
+                    .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan, compact: true))
+                    .disabled(isStartingDirectInstall || isSavingToAppDocuments)
+                }
+
+                Button(action: onShare) {
+                    Label("分享 / 隔空投送（LiveContainer / Sideloadly 等）", systemImage: "paperplane")
+                }
+                .buttonStyle(AppSecondaryButtonStyle(tint: .indigo, compact: true))
+                .disabled(isSavingToAppDocuments)
+
+                if !isSavedInAppDocuments {
+                    Button(role: .destructive) {
+                        showDeleteConfirmation = true
+                    } label: {
+                        Label("清理暂存文件（释放 \(formattedBytes(result.outputBytes))）", systemImage: "trash")
+                    }
+                    .buttonStyle(AppSecondaryButtonStyle(tint: .red))
+                    .disabled(isSavingToAppDocuments)
+                }
 
                 Button(action: onSelectAnother) {
                     Text("返回首页")
@@ -146,6 +286,7 @@ struct ExportReadyCard: View {
                         .foregroundStyle(.secondary)
                         .padding(.vertical, 4)
                 }
+                .disabled(isSavingToAppDocuments)
             }
         }
         .padding(20)
@@ -161,7 +302,15 @@ struct ExportReadyCard: View {
         } message: {
             Text(exportedFileName != nil
                 ? "你已将安装包保存到「文件」。清理本地暂存不会影响已导出的文件，也不会改动原游戏包。"
-                : "你还没有导出这份安装包。如果现在清理，下次需要重新打包。")
+                : "请确认已安装完成或已导出备份。如果现在清理，下次需要重新打包。")
+        }
+    }
+
+    private var iconModeLabel: String {
+        switch result.iconMode {
+        case .biliBadge: return "B 服图标"
+        case .original: return "保留原版"
+        case .customImage: return "自定义"
         }
     }
 

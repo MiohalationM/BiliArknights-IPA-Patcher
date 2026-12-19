@@ -6,6 +6,12 @@ public enum HostInfoPlistPatcher {
     public static let biliURLScheme = "bili2c270e4f601f424f"
     public static let requiredQuerySchemes = ["bilibili", "bilibili.following"]
     public static let defaultTrackingUsage = "B站游戏SDK请求使用设备广告标识符进行广告归因与效果统计。你可以选择不允许跟踪。"
+    public static let iPadMultitaskingOrientations = [
+        "UIInterfaceOrientationPortrait",
+        "UIInterfaceOrientationPortraitUpsideDown",
+        "UIInterfaceOrientationLandscapeLeft",
+        "UIInterfaceOrientationLandscapeRight"
+    ]
 
     static func rewriteEmbeddedBundleIDs(
         in plistData: Data,
@@ -60,11 +66,53 @@ public enum HostInfoPlistPatcher {
         }
     }
 
+    /// Rewrites `CFBundleDisplayName` and `CFBundleName` inside a localized `*.lproj/InfoPlist.strings`
+    /// file (binary plist, XML plist, or OpenStep `.strings` text format) so iOS SpringBoard displays the
+    /// custom name regardless of device language. Returns `nil` if the file defines neither key.
+    public static func rewriteLocalizedDisplayName(
+        in stringsData: Data,
+        displayName: String
+    ) throws -> Data? {
+        guard PatchOptions.isValidCustomDisplayName(displayName) else {
+            throw PatchError.invalidCustomDisplayName
+        }
+        let parsed: Any
+        do {
+            parsed = try PropertyListSerialization.propertyList(from: stringsData, options: [], format: nil)
+        } catch {
+            // Skip non-standard or empty localized strings files gracefully without breaking packaging.
+            return nil
+        }
+        guard var dict = parsed as? [String: Any] else {
+            return nil
+        }
+        var changed = false
+        if dict["CFBundleDisplayName"] != nil {
+            dict["CFBundleDisplayName"] = displayName
+            changed = true
+        }
+        if dict["CFBundleName"] != nil {
+            dict["CFBundleName"] = displayName
+            changed = true
+        }
+        guard changed else { return nil }
+        do {
+            return try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
+        } catch {
+            throw PatchError.invalidPatchedMetadata("序列化本地化 InfoPlist.strings 失败：\(error.localizedDescription)")
+        }
+    }
+
     public static func patch(
         hostInfoPlistData: Data,
         revision: String,
         expectedBundleID: String,
-        applyCustomBiliIcons: Bool = true
+        sourceBundleID: String? = nil,
+        applyCustomBiliIcons: Bool = true,
+        customDisplayName: String? = nil,
+        enableIPadMultitasking: Bool = false,
+        previousReceipt: PatchReceipt? = nil,
+        isLegacySelfRepatch: Bool = false
     ) throws -> Data {
         let obj: Any
         do {
@@ -75,20 +123,78 @@ public enum HostInfoPlistPatcher {
         guard var dict = obj as? [String: Any] else {
             throw PatchError.invalidInfoPlist("宿主 Info.plist 顶层不是字典")
         }
-        guard (dict["CFBundleIdentifier"] as? String) == expectedBundleID else {
+        let expectedSourceID = sourceBundleID ?? expectedBundleID
+        guard (dict["CFBundleIdentifier"] as? String) == expectedSourceID else {
             throw PatchError.invalidPatchedMetadata("宿主 Info.plist 包名与配置不符")
         }
 
-        // 1. Mark packaging revision & display name.
+        // Normalize back to canonical host Bundle ID first; PatchApplicator applies any new outputBundleID next.
+        dict["CFBundleIdentifier"] = expectedBundleID
+
+        // Remove stale Sideloadly marker & legacy misspelled ProMotion key before applying current options.
+        dict.removeValue(forKey: SideloadlyPlistCompatibility.metadataKey)
+        dict.removeValue(forKey: "CADisableMinimumFrameRateOnPhone")
+
+        // 1. Mark packaging revision, receipt schema version & display name (restoring original host name when cleared on re-patch).
         dict["ABPackagingRevision"] = revision
-        dict["CFBundleName"] = "明日方舟"
+        dict[HostProvenanceAuditor.receiptVersionInfoPlistKey] = PatchReceipt.currentSchemaVersion
+        if let displayName = PatchOptions.normalizedDisplayName(customDisplayName) {
+            guard PatchOptions.isValidCustomDisplayName(displayName) else {
+                throw PatchError.invalidCustomDisplayName
+            }
+            dict["CFBundleDisplayName"] = displayName
+            dict["CFBundleName"] = displayName
+        } else if let previousReceipt {
+            if let origDisplay = previousReceipt.originalDisplayName {
+                dict["CFBundleDisplayName"] = origDisplay
+            } else {
+                dict.removeValue(forKey: "CFBundleDisplayName")
+            }
+            dict["CFBundleName"] = previousReceipt.originalBundleName ?? "明日方舟"
+        } else if isLegacySelfRepatch {
+            dict.removeValue(forKey: "CFBundleDisplayName")
+            dict["CFBundleName"] = "明日方舟"
+        } else {
+            dict["CFBundleName"] = "明日方舟"
+        }
+
+        // 1b. Always unlock ProMotion high frame rate capability on iPhone so runtime FPS toggling
+        // (60 / 90 / 120Hz) in the floating console works without re-signing.
+        dict["CADisableMinimumFrameDurationOnPhone"] = true
+
+        // 1c. Optional iPad Split View, Slide Over & Stage Manager multitasking unlock.
+        // iPadOS requires both UIRequiresFullScreen = false and all 4 orientations in
+        // UISupportedInterfaceOrientations~ipad; iPhone UISupportedInterfaceOrientations stays untouched.
+        if enableIPadMultitasking {
+            dict["UIRequiresFullScreen"] = false
+            dict["UISupportedInterfaceOrientations~ipad"] = iPadMultitaskingOrientations
+        } else if let previousReceipt {
+            if previousReceipt.originalHasUIRequiresFullScreenKey {
+                dict["UIRequiresFullScreen"] = previousReceipt.originalUIRequiresFullScreen
+            } else {
+                dict.removeValue(forKey: "UIRequiresFullScreen")
+            }
+            if let origOrientations = previousReceipt.originalIPadOrientations {
+                dict["UISupportedInterfaceOrientations~ipad"] = origOrientations
+            } else {
+                dict.removeValue(forKey: "UISupportedInterfaceOrientations~ipad")
+            }
+        } else if isLegacySelfRepatch {
+            if (dict["UIRequiresFullScreen"] as? Bool) == false {
+                dict["UIRequiresFullScreen"] = true
+            }
+            if let currentIPad = dict["UISupportedInterfaceOrientations~ipad"] as? [String],
+               currentIPad == iPadMultitaskingOrientations {
+                dict.removeValue(forKey: "UISupportedInterfaceOrientations~ipad")
+            }
+        }
 
         // 2. Ensure ATT usage description exists for Bilibili SDK's tracking request.
         if (dict["NSUserTrackingUsageDescription"] as? String)?.isEmpty ?? true {
             dict["NSUserTrackingUsageDescription"] = defaultTrackingUsage
         }
 
-        // 3. Apply B-server icon references (if ABAppIcon* assets are included in kit).
+        // 3. Apply B-server/custom icon references, or cleanly restore original host icon keys on `.original`.
         if applyCustomBiliIcons {
             dict["CFBundleIcons"] = [
                 "CFBundlePrimaryIcon": [
@@ -110,6 +216,37 @@ public enum HostInfoPlistPatcher {
                     ]
                 ]
             ]
+        } else if let previousReceipt {
+            if let iconsData = previousReceipt.originalBundleIconsPlistData,
+               let restored = try? PropertyListSerialization.propertyList(from: iconsData, options: [], format: nil) {
+                dict["CFBundleIcons"] = restored
+            } else {
+                dict.removeValue(forKey: "CFBundleIcons")
+            }
+            if let iconsIPadData = previousReceipt.originalBundleIconsIPadPlistData,
+               let restoredIPad = try? PropertyListSerialization.propertyList(from: iconsIPadData, options: [], format: nil) {
+                dict["CFBundleIcons~ipad"] = restoredIPad
+            } else {
+                dict.removeValue(forKey: "CFBundleIcons~ipad")
+            }
+        } else if isLegacySelfRepatch {
+            // Legacy pre-receipt IPA had ABAppIcon* written into CFBundleIcons; restore standard asset catalog icon.
+            if Self.iconDictReferencesABAppIcon(dict["CFBundleIcons"]) {
+                dict["CFBundleIcons"] = [
+                    "CFBundlePrimaryIcon": [
+                        "CFBundleIconName": "AppIcon",
+                        "CFBundleIconFiles": ["AppIcon60x60"]
+                    ]
+                ]
+            }
+            if Self.iconDictReferencesABAppIcon(dict["CFBundleIcons~ipad"]) {
+                dict["CFBundleIcons~ipad"] = [
+                    "CFBundlePrimaryIcon": [
+                        "CFBundleIconName": "AppIcon",
+                        "CFBundleIconFiles": ["AppIcon60x60", "AppIcon76x76"]
+                    ]
+                ]
+            }
         }
 
         // 4. Patch only the 3 B-server channel fields inside `U8SDK`, preserving all Plugins & host keys.
@@ -146,5 +283,14 @@ public enum HostInfoPlistPatcher {
         } catch {
             throw PatchError.invalidPatchedMetadata("序列化补丁后 Info.plist 失败：\(error.localizedDescription)")
         }
+    }
+
+    static func iconDictReferencesABAppIcon(_ value: Any?) -> Bool {
+        guard let dict = value as? [String: Any],
+              let primary = dict["CFBundlePrimaryIcon"] as? [String: Any],
+              let files = primary["CFBundleIconFiles"] as? [String] else {
+            return false
+        }
+        return files.contains { $0.hasPrefix("ABAppIcon") }
     }
 }

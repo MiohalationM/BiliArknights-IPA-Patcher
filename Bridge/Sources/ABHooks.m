@@ -71,12 +71,27 @@ BOOL ABCheckUnityImage(uintptr_t base) {
     return p == end && uuidOK && textOK;
 }
 
+@interface ABLoginCoordinator ()
+@property(nonatomic) uint64_t quickSwitchLogoutGen;
+@end
+
 @implementation ABLoginCoordinator
 // Other recovered login methods live in ABLoginCallbacks.m.
 - (void)didLogout {
     NSUInteger generation = self.callbackGeneration;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (!ABUseBili || generation != self.callbackGeneration) return;
+        if (!ABUseBili) return;
+        // Ignore stale async didLogout callbacks from an earlier pre-login quick-switch
+        // once a newer login attempt or server-entry handoff is already in progress.
+        if ((self->gate.pending || ABEnteringServer) &&
+            self.quickSwitchLogoutGen > 0 &&
+            self->gate.generation > self.quickSwitchLogoutGen) {
+            self.quickSwitchLogoutGen = 0;
+            return;
+        }
+        BOOL wasQuickSwitch = (self.quickSwitchLogoutGen > 0 && self->gate.generation == self.quickSwitchLogoutGen);
+        self.quickSwitchLogoutGen = 0;
+        if (generation != self.callbackGeneration) return;
         [self failGeneration:generation message:@"本次登录已退出"];
         ABAttemptInvalidate(&self->gate);
         self.callbackGeneration = self->gate.generation;
@@ -86,7 +101,9 @@ BOOL ABCheckUnityImage(uintptr_t base) {
         if (ABUseBili) {
             ABInGame = false;
             ABClearEnteringServer();
-            [target eventUserLogout:@{}];
+            if (!wasQuickSwitch) {
+                [target eventUserLogout:@{}];
+            }
             ABNotifyUIStateChanged();
         }
     });
@@ -100,6 +117,7 @@ BOOL ABCheckUnityImage(uintptr_t base) {
     [self failGeneration:self->gate.generation message:@"登录已取消"];
     ABAttemptInvalidate(&self->gate);
     self.callbackGeneration = self->gate.generation;
+    self.quickSwitchLogoutGen = 0;
     self.receiver = nil;
     self.logoutReceiver = receiver;
     self.state = @"logging-out";

@@ -2,6 +2,10 @@
 #import "ABBridge.h"
 #import <QuartzCore/QuartzCore.h>
 
+@interface ABLoginCoordinator (ABQuickSwitchState)
+@property(nonatomic) uint64_t quickSwitchLogoutGen;
+@end
+
 static const CFTimeInterval kEnteringServerWatchdogSeconds = 15.0;
 
 static bool ABInitializedLaunchPref = false;
@@ -88,6 +92,7 @@ BOOL ABSelectLoginChannel(BOOL bili, NSError **error) {
 
     ABAttemptInvalidate(&ABCurrent->gate);
     ABCurrent.callbackGeneration = ABCurrent->gate.generation;
+    ABCurrent.quickSwitchLogoutGen = 0;
     ABCurrent.receiver = nil;
     ABCurrent.state = appliedImmediately ? @"ready" : @"channel-selected-awaiting-game-init";
     ABUseBili = bili;
@@ -132,12 +137,94 @@ void ABObserveScene(NSString *scene) {
                 ABEnteringServerSince = 0;
             }
         }
+    } else if (ABEnteringServer && (CACurrentMediaTime() - ABEnteringServerSince) >= 25.0) {
+        // Outer safety guard: never let an unrecognized transition/download scene permanently trap the HUD hidden.
+        ABEnteringServer = false;
+        ABEnteringServerSince = 0;
     }
 }
 
 // 0x8ec0..0x8ed0 + hide immediately during login modal or server-entry handoff.
 BOOL ABShouldHideChannelButton(void) {
     return ABShouldHideButtonForState(ABInGame, ABLoginBusy(), ABEnteringServer);
+}
+
+BOOL ABCanSwitchChannelNow(void) {
+    return ABCanSwitchChannel(ABInGame, ABLoginBusy(), ABEnteringServer);
+}
+
+BOOL ABCanSummonConsoleNow(void) {
+    return ABCanSummonConsole(ABLoginBusy(), ABEnteringServer);
+}
+
+ABOverlayVisualState ABCurrentOverlayVisualState(ABOverlayDisplayMode mode) {
+    return ABResolveOverlayVisualState(mode, ABInGame, ABLoginBusy(), ABEnteringServer);
+}
+
+BOOL ABTriggerQuickAccountSwitch(NSError **error) {
+    if (!NSThread.isMainThread || !ABCurrent || !ABCurrent.hooksEnabled) {
+        return ABError(error, @"登录组件尚未就绪，请稍后重试");
+    }
+    if (!ABCanSwitchChannelNow()) {
+        return ABError(error, @"当前正在登录或已进入游戏，请在游戏设置中退出登录后切换账号");
+    }
+    if (!ABIsOnReadyLoginScreen()) {
+        return ABError(error, @"请等待游戏到达登录界面后再切换账号");
+    }
+
+    if (!ABUseBili) {
+        NSError *applyErr = nil;
+        if (!ABApplyChannel(NO, YES, &applyErr) && !ABIsTransientNotReadyError(applyErr)) {
+            if (error) *error = applyErr;
+            return NO;
+        }
+        ABAttemptInvalidate(&ABCurrent->gate);
+        ABCurrent.callbackGeneration = ABCurrent->gate.generation;
+        ABCurrent.quickSwitchLogoutGen = 0;
+        ABCurrent.receiver = nil;
+        ABCurrent.state = @"ready";
+
+        if (ABCurrent.pluginReceiver != nil && ABHGLogout != NULL) {
+            @try {
+                ABHGLogout(ABCurrent.pluginReceiver, NSSelectorFromString(@"logout"));
+            } @catch (id exception) {
+                (void)exception;
+                ABNotifyUIStateChanged();
+                return ABError(error, @"官服请在登录界面点击原版「账号管理 / 切换账号」");
+            }
+            ABNotifyUIStateChanged();
+            return YES;
+        }
+        ABNotifyUIStateChanged();
+        return ABError(error, @"官服请在登录界面点击原版「账号管理 / 切换账号」");
+    }
+
+    NSError *applyErr = nil;
+    if (!ABApplyChannel(YES, YES, &applyErr) && !ABIsTransientNotReadyError(applyErr)) {
+        if (error) *error = applyErr;
+        return NO;
+    }
+
+    ABAttemptInvalidate(&ABCurrent->gate);
+    ABCurrent.callbackGeneration = ABCurrent->gate.generation;
+    ABCurrent.quickSwitchLogoutGen = ABCurrent->gate.generation;
+    ABCurrent.receiver = nil;
+    ABCurrent.state = @"ready";
+
+    if ([ABCurrent.sdk respondsToSelector:@selector(logout)]) {
+        @try {
+            [(id<ABObservedGSSDK>)ABCurrent.sdk logout];
+        } @catch (id exception) {
+            (void)exception;
+            ABCurrent.quickSwitchLogoutGen = 0;
+            ABNotifyUIStateChanged();
+            return ABError(error, @"B站 SDK 登出失败，请稍后重试");
+        }
+    } else {
+        ABCurrent.quickSwitchLogoutGen = 0;
+    }
+    ABNotifyUIStateChanged();
+    return YES;
 }
 
 NSString *ABChannelStateDiagnostic(void) {

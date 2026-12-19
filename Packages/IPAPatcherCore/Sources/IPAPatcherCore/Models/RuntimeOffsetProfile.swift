@@ -1,6 +1,6 @@
 import Foundation
 
-/// All 14 Unity IL2CPP runtime RVAs required by `ABRuntime.m` inside `ABLoginBridge.dylib`.
+/// Unity IL2CPP runtime RVAs required (14 core) plus optional QoL hooks (2 optional) consumed by `ABRuntime.m`.
 public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
     public let sdkInterfaceClassSlot: UInt64
     public let sdkExternalToolsClassSlot: UInt64
@@ -17,6 +17,15 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
     public let clearAuthStatusFn: UInt64
     public let clearLoginStatusFn: UInt64
     public let getCurrentSceneFn: UInt64
+
+    /// Optional Unity QoL hook: `UnityEngine.Application::set_targetFrameRate(int32)` (0 if unavailable).
+    public let setTargetFrameRateFn: UInt64
+    /// Optional Unity QoL hook: `UnityEngine.QualitySettings::set_vSyncCount(int32)` (0 if unavailable).
+    public let setVSyncCountFn: UInt64
+    /// Optional Unity QoL hook: `UnityEngine.AudioListener::set_volume(float)` (0 if unavailable).
+    public let setAudioVolumeFn: UInt64
+    /// Optional Unity QoL hook: `UnityEngine.AudioListener::set_pause(bool)` (0 if unavailable).
+    public let setAudioPauseFn: UInt64
 
     /// Verified Arknights 2.7.91 / build 76 ground truth offsets.
     public static let builtIn2791 = IL2CPPOffsetSet(
@@ -50,7 +59,11 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
         sdkMetaCtorFn: UInt64,
         clearAuthStatusFn: UInt64,
         clearLoginStatusFn: UInt64,
-        getCurrentSceneFn: UInt64
+        getCurrentSceneFn: UInt64,
+        setTargetFrameRateFn: UInt64 = 0,
+        setVSyncCountFn: UInt64 = 0,
+        setAudioVolumeFn: UInt64 = 0,
+        setAudioPauseFn: UInt64 = 0
     ) {
         self.sdkInterfaceClassSlot = sdkInterfaceClassSlot
         self.sdkExternalToolsClassSlot = sdkExternalToolsClassSlot
@@ -66,6 +79,10 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
         self.clearAuthStatusFn = clearAuthStatusFn
         self.clearLoginStatusFn = clearLoginStatusFn
         self.getCurrentSceneFn = getCurrentSceneFn
+        self.setTargetFrameRateFn = setTargetFrameRateFn
+        self.setVSyncCountFn = setVSyncCountFn
+        self.setAudioVolumeFn = setAudioVolumeFn
+        self.setAudioPauseFn = setAudioPauseFn
     }
 
     enum CodingKeys: String, CodingKey {
@@ -83,6 +100,10 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
         case clearAuthStatusFn
         case clearLoginStatusFn
         case getCurrentSceneFn
+        case setTargetFrameRateFn
+        case setVSyncCountFn
+        case setAudioVolumeFn
+        case setAudioPauseFn
     }
 
     public init(from decoder: Decoder) throws {
@@ -101,6 +122,10 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
         self.clearAuthStatusFn = try Self.decodeFlexUInt64(c, key: .clearAuthStatusFn)
         self.clearLoginStatusFn = try Self.decodeFlexUInt64(c, key: .clearLoginStatusFn)
         self.getCurrentSceneFn = try Self.decodeFlexUInt64(c, key: .getCurrentSceneFn)
+        self.setTargetFrameRateFn = try Self.decodeFlexUInt64Optional(c, key: .setTargetFrameRateFn) ?? 0
+        self.setVSyncCountFn = try Self.decodeFlexUInt64Optional(c, key: .setVSyncCountFn) ?? 0
+        self.setAudioVolumeFn = try Self.decodeFlexUInt64Optional(c, key: .setAudioVolumeFn) ?? 0
+        self.setAudioPauseFn = try Self.decodeFlexUInt64Optional(c, key: .setAudioPauseFn) ?? 0
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -119,9 +144,21 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
         try c.encode(Self.hexString(clearAuthStatusFn), forKey: .clearAuthStatusFn)
         try c.encode(Self.hexString(clearLoginStatusFn), forKey: .clearLoginStatusFn)
         try c.encode(Self.hexString(getCurrentSceneFn), forKey: .getCurrentSceneFn)
+        if setTargetFrameRateFn != 0 {
+            try c.encode(Self.hexString(setTargetFrameRateFn), forKey: .setTargetFrameRateFn)
+        }
+        if setVSyncCountFn != 0 {
+            try c.encode(Self.hexString(setVSyncCountFn), forKey: .setVSyncCountFn)
+        }
+        if setAudioVolumeFn != 0 {
+            try c.encode(Self.hexString(setAudioVolumeFn), forKey: .setAudioVolumeFn)
+        }
+        if setAudioPauseFn != 0 {
+            try c.encode(Self.hexString(setAudioPauseFn), forKey: .setAudioPauseFn)
+        }
     }
 
-    /// All 14 named offset entries for diagnostics and UI comparison.
+    /// All named offset entries (14 core + 2 optional QoL hooks) for diagnostics and UI comparison.
     public var namedEntries: [(key: String, label: String, value: UInt64, optional: Bool)] {
         [
             ("sdkInterfaceClassSlot", "U8SDKInterface TypeInfo 槽位", sdkInterfaceClassSlot, false),
@@ -138,6 +175,10 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
             ("clearAuthStatusFn", "U8SDKInterface.ClearAuthStatus", clearAuthStatusFn, false),
             ("clearLoginStatusFn", "U8SDKInterface.ClearLoginStatus", clearLoginStatusFn, false),
             ("getCurrentSceneFn", "GameFlowController.get_currentScene", getCurrentSceneFn, false),
+            ("setTargetFrameRateFn", "Application.set_targetFrameRate（可选）", setTargetFrameRateFn, true),
+            ("setVSyncCountFn", "QualitySettings.set_vSyncCount（可选）", setVSyncCountFn, true),
+            ("setAudioVolumeFn", "AudioListener.set_volume（可选）", setAudioVolumeFn, true),
+            ("setAudioPauseFn", "AudioListener.set_pause（可选）", setAudioPauseFn, true),
         ]
     }
 
@@ -150,7 +191,7 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
     }
 
     public func toPlistDictionary() -> [String: Any] {
-        [
+        var dict: [String: Any] = [
             "sdkInterfaceClassSlot": Self.hexString(sdkInterfaceClassSlot),
             "sdkExternalToolsClassSlot": Self.hexString(sdkExternalToolsClassSlot),
             "sdkMetaClassSlot": Self.hexString(sdkMetaClassSlot),
@@ -166,6 +207,19 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
             "clearLoginStatusFn": Self.hexString(clearLoginStatusFn),
             "getCurrentSceneFn": Self.hexString(getCurrentSceneFn),
         ]
+        if setTargetFrameRateFn != 0 {
+            dict["setTargetFrameRateFn"] = Self.hexString(setTargetFrameRateFn)
+        }
+        if setVSyncCountFn != 0 {
+            dict["setVSyncCountFn"] = Self.hexString(setVSyncCountFn)
+        }
+        if setAudioVolumeFn != 0 {
+            dict["setAudioVolumeFn"] = Self.hexString(setAudioVolumeFn)
+        }
+        if setAudioPauseFn != 0 {
+            dict["setAudioPauseFn"] = Self.hexString(setAudioPauseFn)
+        }
+        return dict
     }
 
     public static func hexString(_ value: UInt64) -> String {
@@ -694,7 +748,11 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
             sdkMetaCtorFn: try reqOffset("sdkMetaCtorFn"),
             clearAuthStatusFn: try reqOffset("clearAuthStatusFn"),
             clearLoginStatusFn: try reqOffset("clearLoginStatusFn"),
-            getCurrentSceneFn: try reqOffset("getCurrentSceneFn")
+            getCurrentSceneFn: try reqOffset("getCurrentSceneFn"),
+            setTargetFrameRateFn: IL2CPPOffsetSet.parseFlexibleUInt64(offsetsDict["setTargetFrameRateFn"]) ?? 0,
+            setVSyncCountFn: IL2CPPOffsetSet.parseFlexibleUInt64(offsetsDict["setVSyncCountFn"]) ?? 0,
+            setAudioVolumeFn: IL2CPPOffsetSet.parseFlexibleUInt64(offsetsDict["setAudioVolumeFn"]) ?? 0,
+            setAudioPauseFn: IL2CPPOffsetSet.parseFlexibleUInt64(offsetsDict["setAudioPauseFn"]) ?? 0
         )
 
         let schema = (dict["schema"] as? NSNumber)?.intValue ?? 1
@@ -821,7 +879,7 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
 
     /// Returns whether this profile matches the inspected host IPA (`bundleID + version + build + UnityFramework UUID`).
     public func matches(host: HostIPAProfile) -> Bool {
-        guard host.bundleID == bundleID,
+        guard host.canonicalHostBundleID == bundleID,
               host.version == version,
               host.build == build else {
             return false
@@ -930,11 +988,35 @@ public enum AdaptationMode: String, Sendable, Hashable, Codable {
     }
 }
 
+/// Icon replacement strategy for the patched IPA.
+public enum PatchIconMode: String, Sendable, Hashable, Codable {
+    /// Replace app icons with the kit's built-in B-server icons (`ABAppIcon*.png`).
+    case biliBadge
+    /// Preserve the host IPA's original icons untouched.
+    case original
+    /// Generate a complete iPhone/iPad `ABAppIcon*.png` set from user-supplied image data.
+    case customImage
+}
+
 /// User-facing patch customization options.
 public struct PatchOptions: Sendable, Hashable, Codable {
-    /// When `true` (default), replaces App icon with B-server icon (`ABAppIcon*.png` + `CFBundleIcons`).
-    /// When `false`, preserves the original host IPA's icon untouched.
+    /// When `true` (default) and `customIconImageData == nil`, replaces App icon with B-server icon (`ABAppIcon*.png` + `CFBundleIcons`).
+    /// When `false` and `customIconImageData == nil`, preserves the original host IPA's icon untouched.
     public var applyCustomBiliIcons: Bool
+
+    /// Optional custom image data (PNG/JPEG/HEIC) cropped & scaled into a complete iPhone/iPad `ABAppIcon*.png` set.
+    /// When non-nil, overrides `applyCustomBiliIcons`.
+    public var customIconImageData: Data?
+
+    /// When `customIconImageData != nil`, overlays a clean corner "B" badge onto the custom icon.
+    public var overlayBiliBadgeOnCustomIcon: Bool
+
+    /// Optional custom Home Screen display name (`CFBundleDisplayName` / `CFBundleName` + localized `InfoPlist.strings`).
+    /// Nil or whitespace-only preserves the default display name.
+    public var customDisplayName: String?
+
+    /// When `true`, sets `UIRequiresFullScreen = false` so iPad Split View and Stage Manager are unlocked.
+    public var enableIPadMultitasking: Bool
 
     /// When `true` (default), automatically runs on-device IL2CPP v29/v31 static resolution
     /// for future Arknights versions not covered by a manual profile or built-in baseline.
@@ -948,9 +1030,38 @@ public struct PatchOptions: Sendable, Hashable, Codable {
 
     public static let coexistenceBundleID = "com.hypergryph.arknights.bili"
 
+    public var effectiveIconMode: PatchIconMode {
+        if customIconImageData != nil {
+            return .customImage
+        }
+        return applyCustomBiliIcons ? .biliBadge : .original
+    }
+
     public static func isValidOutputBundleID(_ value: String) -> Bool {
         value.range(of: #"\A[A-Za-z0-9][A-Za-z0-9-]*(\.[A-Za-z0-9][A-Za-z0-9-]*)+\z"#,
                     options: .regularExpression) != nil
+    }
+
+    public static func normalizedDisplayName(_ raw: String?) -> String? {
+        guard let trimmed = raw?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !trimmed.isEmpty else {
+            return nil
+        }
+        return trimmed
+    }
+
+    public static func isValidCustomDisplayName(_ value: String) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count <= 64 else { return false }
+        for scalar in trimmed.unicodeScalars {
+            if scalar.value < 0x20 || scalar.value == 0x7F {
+                return false
+            }
+            if scalar == "/" || scalar == "\\" {
+                return false
+            }
+        }
+        return true
     }
 
     public static let `default` = PatchOptions(
@@ -962,12 +1073,20 @@ public struct PatchOptions: Sendable, Hashable, Codable {
         applyCustomBiliIcons: Bool = true,
         enableAutoAdaptation: Bool = true,
         outputBundleID: String? = nil,
-        sideloadlyCompatibility: Bool = false
+        sideloadlyCompatibility: Bool = false,
+        customDisplayName: String? = nil,
+        customIconImageData: Data? = nil,
+        overlayBiliBadgeOnCustomIcon: Bool = false,
+        enableIPadMultitasking: Bool = false
     ) {
         self.applyCustomBiliIcons = applyCustomBiliIcons
         self.enableAutoAdaptation = enableAutoAdaptation
         self.outputBundleID = outputBundleID
         self.sideloadlyCompatibility = sideloadlyCompatibility
+        self.customDisplayName = customDisplayName
+        self.customIconImageData = customIconImageData
+        self.overlayBiliBadgeOnCustomIcon = overlayBiliBadgeOnCustomIcon
+        self.enableIPadMultitasking = enableIPadMultitasking
     }
 
     public init(from decoder: Decoder) throws {
@@ -976,7 +1095,11 @@ public struct PatchOptions: Sendable, Hashable, Codable {
             applyCustomBiliIcons: try container.decode(Bool.self, forKey: .applyCustomBiliIcons),
             enableAutoAdaptation: try container.decode(Bool.self, forKey: .enableAutoAdaptation),
             outputBundleID: try container.decodeIfPresent(String.self, forKey: .outputBundleID),
-            sideloadlyCompatibility: try container.decodeIfPresent(Bool.self, forKey: .sideloadlyCompatibility) ?? false
+            sideloadlyCompatibility: try container.decodeIfPresent(Bool.self, forKey: .sideloadlyCompatibility) ?? false,
+            customDisplayName: try container.decodeIfPresent(String.self, forKey: .customDisplayName),
+            customIconImageData: try container.decodeIfPresent(Data.self, forKey: .customIconImageData),
+            overlayBiliBadgeOnCustomIcon: try container.decodeIfPresent(Bool.self, forKey: .overlayBiliBadgeOnCustomIcon) ?? false,
+            enableIPadMultitasking: try container.decodeIfPresent(Bool.self, forKey: .enableIPadMultitasking) ?? false
         )
     }
 }

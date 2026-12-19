@@ -135,9 +135,17 @@ public struct HostInspector: Sendable {
         }
 
         let sortedPaths = binaryPaths.sorted()
+        let entrySet = Set(names)
+        let mainExecPath = appRoot + executableName
+        let unityRelPath = appRoot + "Frameworks/UnityFramework.framework/UnityFramework"
+
         var binaries: [HostBinaryInfo] = []
         binaries.reserveCapacity(sortedPaths.count)
         var il2cppProbe: IL2CPPProbeSummary?
+        var mainExecSHA256: String?
+        var unityBinaryDataForAudit: Data?
+        var unityBridgeLoadCount = 0
+        var suspiciousLoadPaths: [String] = []
 
         for (index, binaryPath) in sortedPaths.enumerated() {
             try Task.checkCancellation()
@@ -163,13 +171,34 @@ public struct HostInspector: Sendable {
                 throw PatchError.zipFailure(zipError)
             }
 
-            if binaryPath.hasSuffix("UnityFramework.framework/UnityFramework") {
+            if binaryPath == mainExecPath {
+                mainExecSHA256 = SHA256.hash(data: binaryData).hexString
+            }
+
+            if binaryPath == unityRelPath {
                 cacheUnityData?(binaryPath, binaryData)
+                unityBinaryDataForAudit = binaryData
                 il2cppProbe = IL2CPPProbe.inspect(
                     reader: reader,
                     appRoot: appRoot,
                     unityBinaryData: binaryData
                 )
+            }
+
+            // Audit Mach-O dylib load commands across ALL discovered binaries (main executable,
+            // UnityFramework, secondary embedded frameworks, and extensions).
+            if let loadPaths = try? MachODylibInjector.loadedDylibPaths(in: binaryData, binaryPath: binaryPath) {
+                let audit = HostProvenanceAuditor.auditLoadCommands(
+                    dylibPaths: loadPaths,
+                    binaryPath: binaryPath,
+                    isUnityFramework: (binaryPath == unityRelPath),
+                    appRoot: appRoot,
+                    bundleEntrySet: entrySet
+                )
+                if binaryPath == unityRelPath {
+                    unityBridgeLoadCount = audit.bridgeLoadCount
+                }
+                suspiciousLoadPaths.append(contentsOf: audit.suspicious)
             }
 
             let slices = try MachOParser.parseSlices(
@@ -183,6 +212,20 @@ public struct HostInspector: Sendable {
         if il2cppProbe == nil {
             il2cppProbe = IL2CPPProbe.inspect(reader: reader, appRoot: appRoot, unityBinaryData: nil)
         }
+
+        let patchProvenance = evaluateProvenance(
+            reader: reader,
+            entryNames: names,
+            entrySet: entrySet,
+            appRoot: appRoot,
+            infoDict: infoDict,
+            binaries: binaries,
+            mainExecSHA256: mainExecSHA256,
+            unityBinaryData: unityBinaryDataForAudit,
+            unityBridgeLoadCount: unityBridgeLoadCount,
+            suspiciousLoadPaths: suspiciousLoadPaths
+        )
+        unityBinaryDataForAudit = nil
 
         let ipaSHA256: String?
         if options.includeIPASHA256 {
@@ -214,8 +257,121 @@ public struct HostInspector: Sendable {
             entryCount: reader.entries.count,
             binaries: binaries,
             ipaSHA256: ipaSHA256,
-            il2cppProbe: il2cppProbe
+            il2cppProbe: il2cppProbe,
+            patchProvenance: patchProvenance
         )
+    }
+
+    private func evaluateProvenance(
+        reader: Zip64Reader,
+        entryNames: [String],
+        entrySet: Set<String>,
+        appRoot: String,
+        infoDict: [String: Any],
+        binaries: [HostBinaryInfo],
+        mainExecSHA256: String?,
+        unityBinaryData: Data?,
+        unityBridgeLoadCount: Int,
+        suspiciousLoadPaths: [String]
+    ) -> HostPatchProvenance {
+        let suspiciousBundleEntries = HostProvenanceAuditor.auditBundleEntries(
+            entryNames: entryNames,
+            appRoot: appRoot
+        )
+        let allSuspicious = Array(Set(suspiciousBundleEntries + suspiciousLoadPaths)).sorted()
+        if !allSuspicious.isEmpty {
+            return .foreignModified(
+                reason: "检测到未知的第三方动态库或注入框架",
+                suspiciousItems: allSuspicious
+            )
+        }
+
+        let receiptPath = appRoot + PatchReceipt.fileName
+        if let receiptEntry = reader.entry(named: receiptPath) {
+            guard let receiptData = try? reader.readData(for: receiptEntry),
+                  let receipt = try? PatchReceipt.decode(from: receiptData),
+                  receipt.schemaVersion == PatchReceipt.currentSchemaVersion else {
+                return .foreignModified(
+                    reason: "检测到损坏或版本异常的修补凭证 \(PatchReceipt.fileName)",
+                    suspiciousItems: [PatchReceipt.fileName]
+                )
+            }
+
+            var tamperReasons: [String] = []
+            if unityBridgeLoadCount != 1 {
+                tamperReasons.append("UnityFramework 缺少标准桥接加载命令")
+            }
+            let unityRelPath = appRoot + "Frameworks/UnityFramework.framework/UnityFramework"
+            let actualUnityUUID = binaries.first(where: { $0.path == unityRelPath })?.primaryUUID?.lowercased()
+            if actualUnityUUID != receipt.unityUUID.lowercased() {
+                tamperReasons.append("UnityFramework UUID 与修补凭证不符")
+            }
+            if let actualMainHash = mainExecSHA256,
+               actualMainHash.lowercased() != receipt.mainExecutableSHA256.lowercased() {
+                tamperReasons.append("主程序二进制哈希与修补凭证不符")
+            }
+            if let expectedTextSize = receipt.unityTextSize,
+               let expectedTextSHA = receipt.unityTextSHA256 {
+                let actualDigest = unityBinaryData.flatMap { MachOParser.extractPrimaryTextDigest(data: $0) }
+                if actualDigest?.size != expectedTextSize ||
+                    actualDigest?.sha256.lowercased() != expectedTextSHA.lowercased() {
+                    tamperReasons.append("UnityFramework __TEXT.__text 代码段与修补凭证不符")
+                }
+            }
+            if let expectedUnityFullSHA = receipt.unityFrameworkSHA256 {
+                let actualUnityFullSHA = unityBinaryData.map { SHA256.hash(data: $0).hexString }
+                if actualUnityFullSHA?.lowercased() != expectedUnityFullSHA.lowercased() {
+                    tamperReasons.append("UnityFramework 完整二进制哈希与修补凭证不符")
+                }
+            }
+            if let expectedFrameworks = receipt.originalFrameworkNames {
+                let actualFrameworks = HostProvenanceAuditor.embeddedFrameworkNames(
+                    entryNames: entryNames,
+                    appRoot: appRoot
+                )
+                let unexpectedFrameworks = Set(actualFrameworks).subtracting(expectedFrameworks).sorted()
+                if !unexpectedFrameworks.isEmpty {
+                    tamperReasons.append("检测到修补后新增的未知框架：\(unexpectedFrameworks.joined(separator: ", "))")
+                }
+            }
+            if !tamperReasons.isEmpty {
+                return .foreignModified(
+                    reason: "检测到安装包在修补后遭到外部修改，完整性校验未通过",
+                    suspiciousItems: tamperReasons
+                )
+            }
+            return .selfPatchedWithReceipt(previousRevision: receipt.kitRevision, receipt: receipt)
+        }
+
+        // Prevent silent downgrade of receipt-bearing IPAs (`ABPatchReceiptVersion` present or `r10+`)
+        // if someone stripped `ABPatchReceipt.plist` to bypass integrity verification.
+        if infoDict[HostProvenanceAuditor.receiptVersionInfoPlistKey] != nil {
+            return .foreignModified(
+                reason: "检测到修补凭证 \(PatchReceipt.fileName) 缺失，安装包可能遭到外部修改",
+                suspiciousItems: [PatchReceipt.fileName]
+            )
+        }
+
+        // Legacy self-patched IPA recognition (v1.x / earlier v2.0.0 builds before ABPatchReceipt.plist).
+        if unityBridgeLoadCount == 1,
+           let revision = stringValue(infoDict["ABPackagingRevision"]),
+           !revision.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+           entrySet.contains(appRoot + "Frameworks/ABLoginBridge.dylib") {
+            if HostProvenanceAuditor.isRevisionExpectedToCarryReceipt(revision) {
+                return .foreignModified(
+                    reason: "检测到修补凭证 \(PatchReceipt.fileName) 缺失，无法验证该版本修补包完整性",
+                    suspiciousItems: [PatchReceipt.fileName]
+                )
+            }
+            let hasRuntimeConfig = entrySet.contains(appRoot + "ABRuntimeProfile.plist")
+                || (entrySet.contains(appRoot + "ABGameConfig.plist")
+                    && entrySet.contains(appRoot + "ABChannelProfiles.plist"))
+            if hasRuntimeConfig {
+                return .selfPatchedLegacy(previousRevision: revision)
+            }
+        }
+
+        return .cleanOfficial
     }
 
     private func parsePlistDictionary(_ data: Data, path: String) throws -> [String: Any] {

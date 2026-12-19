@@ -7,6 +7,7 @@ trap 'rm -f "$OUT"' EXIT
 clang -fobjc-arc -Wall -Wextra -Werror \
   "$ROOT/Sources/ABPolicy.c" \
   "$ROOT/Sources/ABLoginResult.m" \
+  "$ROOT/Sources/ABProfileStore.m" \
   "$ROOT/tests/test_bridge_core.m" \
   -framework Foundation -framework CoreFoundation \
   -o "$OUT"

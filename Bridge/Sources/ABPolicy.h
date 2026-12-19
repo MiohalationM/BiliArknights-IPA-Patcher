@@ -24,4 +24,35 @@ bool ABShouldExpireEnteringServer(bool enteringServer, bool inGame,
                                   bool isLoginScene, double elapsedSeconds,
                                   double timeoutSeconds);
 bool ABShouldHideButtonForState(bool inGame, bool loginBusy, bool enteringServer);
+
+// v2.0 decoupled channel-switch lock & overlay visual state policy.
+typedef enum {
+    ABOverlayDisplayModeStartupOnly = 0, // Hide after entering game
+    ABOverlayDisplayModeEdgeDock    = 1, // Slim pure-white edge handle in-game (default)
+    ABOverlayDisplayModeHidden      = 2  // Completely hidden; gesture summon only
+} ABOverlayDisplayMode;
+
+typedef enum {
+    ABOverlayVisualStateHidden  = 0,
+    ABOverlayVisualStateCapsule = 1,
+    ABOverlayVisualStateEdgeTab = 2
+} ABOverlayVisualState;
+
+typedef enum {
+    ABSummonGestureTopCenterTripleTap = 0, // Tap top-center 3x within 1.2s (default)
+    ABSummonGestureTopCornersSequence = 1, // Tap top-left then top-right within 1.25s
+    ABSummonGestureThreeFingerOnly    = 2  // 3-finger long-press only
+} ABSummonGestureMode;
+
+bool ABCanSwitchChannel(bool inGame, bool loginBusy, bool enteringServer);
+bool ABCanSummonConsole(bool loginBusy, bool enteringServer);
+ABOverlayVisualState ABResolveOverlayVisualState(ABOverlayDisplayMode mode,
+                                                 bool inGame,
+                                                 bool loginBusy,
+                                                 bool enteringServer);
+bool ABIsTemporarilyHidden(bool hideForSession,
+                           double hideUntilMonotonic,
+                           double nowMonotonic);
+int ABEffectiveTargetFPS(int requestedFPS, int deviceMaxFPS,
+                         bool thermalThrottle, int thermalState);
 #endif

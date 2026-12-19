@@ -28,14 +28,18 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDevelopmentRegion: zh_CN
-        CFBundleDisplayName: 方舟补丁工具
+        CFBundleDisplayName: AKPatcher
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSRequiresIPhoneOS: true
         LSSupportsOpeningDocumentsInPlace: true
+        LSApplicationQueriesSchemes:
+          - apple-magnifier
+          - sidestore
+          - altstore
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
-        UIFileSharingEnabled: false
+        UIFileSharingEnabled: true
         UILaunchScreen:
           UIColorName: AccentColor
         UIRequiredDeviceCapabilities:
@@ -67,8 +71,8 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.biios.arknights-patcher
         PRODUCT_NAME: ArknightsPatcher
-        MARKETING_VERSION: "1.2.3"
-        CURRENT_PROJECT_VERSION: "21"
+        MARKETING_VERSION: "2.0.0"
+        CURRENT_PROJECT_VERSION: "22"
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor

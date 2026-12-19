@@ -9,6 +9,8 @@ public enum MachODylibInjector {
     private static let lcLoadDylib: UInt32 = 0x0c
     private static let lcLoadWeakDylib: UInt32 = 0x8000_0018
     private static let lcReexportDylib: UInt32 = 0x8000_001f
+    private static let lcLazyLoadDylib: UInt32 = 0x20
+    private static let lcLoadUpwardDylib: UInt32 = 0x8000_0023
 
     public struct InjectionReport: Sendable, Hashable {
         public let insertOffset: Int
@@ -43,7 +45,11 @@ public enum MachODylibInjector {
             guard cmdsize >= 8 && cursor + cmdsize <= cmdsEnd else {
                 throw PatchError.invalidMachO(binaryPath: binaryPath, reason: "Load Command 大小无效")
             }
-            if (cmd == lcLoadDylib || cmd == lcLoadWeakDylib || cmd == lcReexportDylib), cmdsize >= 24 {
+            if (cmd == lcLoadDylib
+                || cmd == lcLoadWeakDylib
+                || cmd == lcReexportDylib
+                || cmd == lcLazyLoadDylib
+                || cmd == lcLoadUpwardDylib), cmdsize >= 24 {
                 let nameOffset = Int(readUInt32LE(raw, at: cursor + 8))
                 if nameOffset >= 24 && nameOffset < cmdsize {
                     let strStart = raw.startIndex + cursor + nameOffset
@@ -109,7 +115,11 @@ public enum MachODylibInjector {
                 throw PatchError.machOInjectionFailed(binaryPath: binaryPath, reason: "Load Command 长度异常")
             }
 
-            if (cmd == lcLoadDylib || cmd == lcLoadWeakDylib || cmd == lcReexportDylib), cmdsize >= 24 {
+            if (cmd == lcLoadDylib
+                || cmd == lcLoadWeakDylib
+                || cmd == lcReexportDylib
+                || cmd == lcLazyLoadDylib
+                || cmd == lcLoadUpwardDylib), cmdsize >= 24 {
                 let nameOffset = Int(readUInt32LE(raw, at: cursor + 8))
                 if nameOffset >= 24 && nameOffset < cmdsize {
                     let s = raw.startIndex + cursor + nameOffset

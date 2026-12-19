@@ -144,6 +144,10 @@ public struct CompatibilityMatcher: Sendable {
             throw PatchError.missingBuiltInKit("没有可用的受信补丁配置")
         }
 
+        if case .foreignModified(let reason, let items) = host.patchProvenance {
+            throw PatchError.foreignModifiedIPA(reason: reason, items: items)
+        }
+
         let prereqMismatches = evaluateHostPrerequisites(
             host: host,
             expectedBundleID: baseKit.manifest.bundleID,
@@ -180,7 +184,7 @@ public struct CompatibilityMatcher: Sendable {
         }
 
         let unityPath = baseKit.manifest.appRoot + "Frameworks/UnityFramework.framework/UnityFramework"
-        if host.il2cppProbe?.detectedInjectedBridge == true {
+        if host.il2cppProbe?.detectedInjectedBridge == true && !host.patchProvenance.isVerifiedSelfPatched {
             let dylibPath = baseKit.manifest.dynamicDylibInjection?.dylibLoadPath ?? "@executable_path/Frameworks/ABLoginBridge.dylib"
             throw PatchError.alreadyInjected(binaryPath: unityPath, dylibPath: dylibPath)
         }
@@ -355,7 +359,7 @@ public struct CompatibilityMatcher: Sendable {
             )
         }
 
-        if host.bundleID != expectedBundleID {
+        if host.canonicalHostBundleID != expectedBundleID {
             mismatches.append(
                 CompatibilityMismatch(
                     kind: .bundleID,
@@ -440,7 +444,7 @@ public struct CompatibilityMatcher: Sendable {
                 )
             )
         }
-        if host.bundleID != profile.bundleID {
+        if host.canonicalHostBundleID != profile.bundleID {
             mismatches.append(
                 CompatibilityMismatch(
                     kind: .bundleID,

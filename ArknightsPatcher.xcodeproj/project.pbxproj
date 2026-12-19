@@ -8,6 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		0F917D4CE8F02B7B0A453076 /* HeroActionCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E5B2CC392D471159F153A53 /* HeroActionCard.swift */; };
+		14A8B2C9D0E1F2A3B4C5D6E7 /* PackagingPresetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14A8B2C9D0E1F2A3B4C5D6E8 /* PackagingPresetStore.swift */; };
+		15B9C3DAE1F2A3B4C5D6E7F8 /* LocalInstallServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15B9C3DAE1F2A3B4C5D6E7F9 /* LocalInstallServer.swift */; };
 		1F0A9268CD405B44025D421D /* TempWorkspaceManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAC3BFB8530E63C8C1BFADAC /* TempWorkspaceManager.swift */; };
 		2E1567ADC9589E4FB89F4BB0 /* SystemDocumentExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2965983E5D9A94C84336133 /* SystemDocumentExporter.swift */; };
 		628413AAB8BCF95279D25BFC /* PatchSessionState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2771D6B6CE07C9CA68BDB43F /* PatchSessionState.swift */; };
@@ -23,12 +25,16 @@
 		C8B991CD1716C50D131A04D0 /* MismatchListCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F70F3A342037B99A39C5920 /* MismatchListCard.swift */; };
 		CB01203BD01040DE1C67F079 /* ExportReadyCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E03EA61EE4B7EB726321832 /* ExportReadyCard.swift */; };
 		D7E7ABDEAD30E2573ABB34E2 /* PatchOptionsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 200BF4C4857D77652EB86443 /* PatchOptionsCard.swift */; };
+		16C0D4EBF2A3B4C5D6E7F8A1 /* IconCropperSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16C0D4EBF2A3B4C5D6E7F8A2 /* IconCropperSheet.swift */; };
 		E9738C3B9A0C533B630DC209 /* ArknightsPatcherApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2F470A51BE136ACE3865BE7 /* ArknightsPatcherApp.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		0817339E77644FEE322E37C1 /* AppTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTheme.swift; sourceTree = "<group>"; };
 		08659889F6B4B0E6BF731198 /* PipelineProgressCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PipelineProgressCard.swift; sourceTree = "<group>"; };
+		14A8B2C9D0E1F2A3B4C5D6E8 /* PackagingPresetStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PackagingPresetStore.swift; sourceTree = "<group>"; };
+		15B9C3DAE1F2A3B4C5D6E7F9 /* LocalInstallServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalInstallServer.swift; sourceTree = "<group>"; };
+		16C0D4EBF2A3B4C5D6E7F8A2 /* IconCropperSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconCropperSheet.swift; sourceTree = "<group>"; };
 		200BF4C4857D77652EB86443 /* PatchOptionsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchOptionsCard.swift; sourceTree = "<group>"; };
 		2771D6B6CE07C9CA68BDB43F /* PatchSessionState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchSessionState.swift; sourceTree = "<group>"; };
 		399FB2607E7CAC65B9D8673C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -72,6 +78,8 @@
 		04CD8663301BCE3C27EE4C19 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				15B9C3DAE1F2A3B4C5D6E7F9 /* LocalInstallServer.swift */,
+				14A8B2C9D0E1F2A3B4C5D6E8 /* PackagingPresetStore.swift */,
 				89F1ED4026F8CF9CFF2708A6 /* PatchPipelineViewModel.swift */,
 				BAC3BFB8530E63C8C1BFADAC /* TempWorkspaceManager.swift */,
 			);
@@ -84,6 +92,7 @@
 				6E03EA61EE4B7EB726321832 /* ExportReadyCard.swift */,
 				9E5B2CC392D471159F153A53 /* HeroActionCard.swift */,
 				89D80C33F5F7FABC7C6CF628 /* HostMetadataCard.swift */,
+				16C0D4EBF2A3B4C5D6E7F8A2 /* IconCropperSheet.swift */,
 				8F70F3A342037B99A39C5920 /* MismatchListCard.swift */,
 				200BF4C4857D77652EB86443 /* PatchOptionsCard.swift */,
 				08659889F6B4B0E6BF731198 /* PipelineProgressCard.swift */,
@@ -239,7 +248,10 @@
 				CB01203BD01040DE1C67F079 /* ExportReadyCard.swift in Sources */,
 				0F917D4CE8F02B7B0A453076 /* HeroActionCard.swift in Sources */,
 				BB355591E8E209627164ACE5 /* HostMetadataCard.swift in Sources */,
+				16C0D4EBF2A3B4C5D6E7F8A1 /* IconCropperSheet.swift in Sources */,
+				15B9C3DAE1F2A3B4C5D6E7F8 /* LocalInstallServer.swift in Sources */,
 				C8B991CD1716C50D131A04D0 /* MismatchListCard.swift in Sources */,
+				14A8B2C9D0E1F2A3B4C5D6E7 /* PackagingPresetStore.swift in Sources */,
 				D7E7ABDEAD30E2573ABB34E2 /* PatchOptionsCard.swift in Sources */,
 				9A10155C26FA5292D0153277 /* PatchPipelineViewModel.swift in Sources */,
 				628413AAB8BCF95279D25BFC /* PatchSessionState.swift in Sources */,
@@ -385,7 +397,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 22;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
@@ -394,7 +406,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.3;
+				MARKETING_VERSION = 2.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.biios.arknights-patcher";
 				PRODUCT_NAME = ArknightsPatcher;
 				SDKROOT = iphoneos;
@@ -409,7 +421,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
-				CURRENT_PROJECT_VERSION = 21;
+				CURRENT_PROJECT_VERSION = 22;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = App/Info.plist;
@@ -418,7 +430,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.2.3;
+				MARKETING_VERSION = 2.0.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.biios.arknights-patcher";
 				PRODUCT_NAME = ArknightsPatcher;
 				SDKROOT = iphoneos;

@@ -18,7 +18,8 @@ BUILD_OUT = ROOT / "build"
 KIT_OUT = TOOL_ROOT / "Packages/IPAPatcherCore/Sources/IPAPatcherCore/Resources/Kits/carrier-2.7.91"
 
 EXPECTED_UPSTREAM_BRIDGE_SHA256 = "5fe8d0c934f533835f21b691415b318fda2e4e1ad5857310f0d885f9e37b16ce"
-REVISION = "7.5-2.7.91-bridge-carrier-r7"
+EXPECTED_CARRIER_DYLIB_SHA256 = "4554b375ff6edafbe227ed09a5c7c0ebf8751fc1536b28341c4ba760f86b85c6"
+REVISION = "7.5-2.7.91-bridge-carrier-r12"
 DETERMINISTIC_ZIP_DATETIME = (2026, 1, 1, 0, 0, 0)
 
 
@@ -36,6 +37,9 @@ def build_bridge_dylib() -> Path:
         "Sources/ABLoginCallbacks.m",
         "Sources/ABRuntime.m",
         "Sources/ABHooks.m",
+        "Sources/ABProfileStore.m",
+        "Sources/ABTweaks.m",
+        "Sources/ABOverlayHUD.m",
         "Sources/ABBootstrap.m",
     ]
     flags = [
@@ -63,6 +67,7 @@ def build_bridge_dylib() -> Path:
         "-framework", "UIKit",
         "-framework", "CoreGraphics",
         "-framework", "QuartzCore",
+        "-framework", "AVFoundation",
         "-install_name", "@rpath/ABLoginBridge.dylib",
         "-Wl,-exported_symbol,_ABEnableBLoginHooks",
         "-Wl,-exported_symbol,_ABLoginState",
@@ -77,6 +82,15 @@ def build_bridge_dylib() -> Path:
 
 def prepare_sdk_carrier(upstream_payload_zip: Path) -> Path:
     with zipfile.ZipFile(upstream_payload_zip) as z:
+        names = set(z.namelist())
+        if "Payload/Arknights.app/Frameworks/ABSDKCarrier.dylib" in names:
+            existing_carrier = z.read("Payload/Arknights.app/Frameworks/ABSDKCarrier.dylib")
+            actual_carrier_sha = sha256_bytes(existing_carrier)
+            if actual_carrier_sha != EXPECTED_CARRIER_DYLIB_SHA256:
+                raise SystemExit(f"Unexpected existing ABSDKCarrier.dylib hash: {actual_carrier_sha}")
+            target = BUILD_OUT / "ABSDKCarrier.dylib"
+            target.write_bytes(existing_carrier)
+            return target
         original = z.read("Payload/Arknights.app/Frameworks/ABLoginBridge.dylib")
     actual_sha = sha256_bytes(original)
     if actual_sha != EXPECTED_UPSTREAM_BRIDGE_SHA256:
@@ -227,11 +241,12 @@ def build_kit(upstream_kit: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build audited ABLoginBridge.dylib + ABSDKCarrier.dylib kit.")
+    default_kit = DEFAULT_UPSTREAM_KIT if (DEFAULT_UPSTREAM_KIT / "payload.zip").is_file() else KIT_OUT
     parser.add_argument(
         "--upstream-kit",
         type=Path,
-        default=Path(os.environ.get("ARKNIGHTS_UPSTREAM_KIT", str(DEFAULT_UPSTREAM_KIT))),
-        help="Path to upstream kit directory containing manifest.json and payload.zip",
+        default=Path(os.environ.get("ARKNIGHTS_UPSTREAM_KIT", str(default_kit))),
+        help="Path to upstream or carrier kit directory containing manifest.json and payload.zip",
     )
     args = parser.parse_args()
     build_kit(args.upstream_kit)

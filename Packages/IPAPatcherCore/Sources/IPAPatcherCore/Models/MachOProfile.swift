@@ -266,6 +266,10 @@ public enum MachOParser {
             ("clearLoginStatusFn", offsets.clearLoginStatusFn, false),
             ("getCurrentSceneFn", offsets.getCurrentSceneFn, false),
             ("networkerExpectedClass", offsets.networkerExpectedClass, true),
+            ("setTargetFrameRateFn", offsets.setTargetFrameRateFn, true),
+            ("setVSyncCountFn", offsets.setVSyncCountFn, true),
+            ("setAudioVolumeFn", offsets.setAudioVolumeFn, true),
+            ("setAudioPauseFn", offsets.setAudioPauseFn, true),
         ]
         let dataSlotTargets: [(key: String, rva: UInt64)] = [
             ("sdkInterfaceClassSlot", offsets.sdkInterfaceClassSlot),

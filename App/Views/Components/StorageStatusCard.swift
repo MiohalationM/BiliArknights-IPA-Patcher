@@ -23,7 +23,7 @@ struct StorageStatusCard: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(hasExportedPendingOutput
                              ? "已导出的暂存包（\(formattedBytes(cachedBytes))）"
-                             : "待导出的 B 服 IPA（\(formattedBytes(cachedBytes))）")
+                             : "待导出的增强 IPA（\(formattedBytes(cachedBytes))）")
                             .font(.subheadline.weight(.semibold))
                         Text(hasExportedPendingOutput
                              ? "已保存到「文件」，确认安装没问题后可随时删除省空间"

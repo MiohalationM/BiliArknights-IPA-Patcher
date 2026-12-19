@@ -118,6 +118,7 @@ enum SyntheticIPABuilder {
         var customUnityFrameworkData: Data? = nil
         var customGlobalMetadataData: Data? = nil
         var includeEmbeddedExtension: Bool = false
+        var localizedInfoPlistStrings: [String: Data] = [:]
     }
 
     /// Builds a valid 64-bit thin Mach-O binary (`arm64` by default) with `LC_UUID` and `LC_ENCRYPTION_INFO_64`.
@@ -326,6 +327,16 @@ enum SyntheticIPABuilder {
                 data: makeThinMachO64(uuidString: "dddddddd-1111-2222-3333-444444444444"),
                 externalAttributes: 0o100755 << 16
             )
+        }
+
+        if !config.localizedInfoPlistStrings.isEmpty {
+            for (lprojName, stringsData) in config.localizedInfoPlistStrings.sorted(by: { $0.key < $1.key }) {
+                try writer.writeDeflatedEntry(
+                    name: appRoot + "\(lprojName)/InfoPlist.strings",
+                    data: stringsData,
+                    externalAttributes: 0o100644 << 16
+                )
+            }
         }
 
         // Unity global-metadata.dat (either full synthetic table or minimal plaintext header).

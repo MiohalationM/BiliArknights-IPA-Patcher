@@ -1,103 +1,524 @@
 import IPAPatcherCore
+import PhotosUI
 import SwiftUI
+import UIKit
 
 struct PatchOptionsCard: View {
-    @Binding var applyCustomBiliIcons: Bool
-    @Binding var outputBundleIDMode: OutputBundleIDMode
-    @Binding var customOutputBundleID: String
-    @Binding var sideloadlyCompatibility: Bool
-    let isBundleIDValid: Bool
+    @ObservedObject var presetStore: PackagingPresetStore
+    let customIconErrorNotice: String?
+    let isProcessingCustomIcon: Bool
+    let onImportIconFromFiles: () -> Void
+    let onSelectPhotoItem: (PhotosPickerItem) -> Void
+    let onRecropCustomIcon: () -> Void
+    let onCustomIconError: (String) -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var isShowingCreatePresetAlert = false
+    @State private var isShowingRenamePresetAlert = false
+    @State private var presetNameDraft = ""
+
+    private var preset: PackagingPreset {
+        presetStore.activePreset
+    }
+
+    private var customIconImage: UIImage? {
+        presetStore.customIconImage(for: preset)
+    }
+
+    private var hasCustomIcon: Bool {
+        customIconImage != nil
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("打包设置")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 18)
-                .padding(.top, 14)
-                .padding(.bottom, 10)
-
-            // Visual App Icon Selector
+            // Header + Preset Strip
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 10) {
-                    IconBadge(systemName: "app.badge", color: AppTheme.brandCyan, size: 30)
-                    Text("桌面图标")
-                        .font(.subheadline.weight(.semibold))
+                HStack(alignment: .center) {
+                    Text("打包方案与定制")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
                     Spacer()
-                }
+                    if !preset.isBuiltIn {
+                        HStack(spacing: 10) {
+                            Button("重命名") {
+                                presetNameDraft = preset.name
+                                isShowingRenamePresetAlert = true
+                            }
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(AppTheme.brandCyan)
 
-                HStack(spacing: 10) {
-                    iconChoiceTile(
-                        title: "B 服图标",
-                        subtitle: "默认推荐",
-                        showBiliBadge: true,
-                        isSelected: applyCustomBiliIcons
-                    ) {
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            applyCustomBiliIcons = true
-                        }
-                    }
-
-                    iconChoiceTile(
-                        title: "保留原版",
-                        subtitle: "维持原图标",
-                        showBiliBadge: false,
-                        isSelected: !applyCustomBiliIcons
-                    ) {
-                        withAnimation(.easeInOut(duration: 0.18)) {
-                            applyCustomBiliIcons = false
+                            Button("删除") {
+                                withAnimation(.easeInOut(duration: 0.18)) {
+                                    _ = presetStore.deletePreset(id: preset.id)
+                                }
+                            }
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(.red)
                         }
                     }
                 }
 
-                Text(applyCustomBiliIcons
-                     ? "桌面显示带「B」角标的新图标，方便和官服区分"
-                     : "保留游戏原本的桌面图标，不做额外修改")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(presetStore.presets) { item in
+                            let isActive = (item.id == presetStore.activePresetID)
+                            Button {
+                                withAnimation(.easeInOut(duration: 0.16)) {
+                                    presetStore.selectPreset(id: item.id)
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    if isActive {
+                                        Circle()
+                                            .fill(AppTheme.brandCyan)
+                                            .frame(width: 6, height: 6)
+                                    }
+                                    Text(item.name)
+                                        .font(.caption.weight(isActive ? .semibold : .medium))
+                                        .foregroundStyle(isActive ? AppTheme.brandCyan : .primary)
+                                }
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .background(
+                                    Capsule()
+                                        .fill(
+                                            isActive
+                                                ? AppTheme.brandCyan.opacity(colorScheme == .dark ? 0.20 : 0.12)
+                                                : Color(.tertiarySystemFill).opacity(0.8)
+                                        )
+                                        .overlay(
+                                            Capsule()
+                                                .strokeBorder(
+                                                    isActive ? AppTheme.brandCyan.opacity(0.60) : Color.clear,
+                                                    lineWidth: 1.1
+                                                )
+                                        )
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Button {
+                            presetNameDraft = ""
+                            isShowingCreatePresetAlert = true
+                        } label: {
+                            Label("新建", systemImage: "plus")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(AppTheme.brandCyan)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 7)
+                                .background(
+                                    Capsule()
+                                        .fill(AppTheme.brandCyan.opacity(0.10))
+                                        .overlay(
+                                            Capsule()
+                                                .strokeBorder(AppTheme.brandCyan.opacity(0.30), lineWidth: 1)
+                                        )
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.vertical, 1)
+                }
             }
             .padding(.horizontal, 18)
-            .padding(.bottom, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 12)
 
-            Divider()
+            // Live Home Screen Preview Card
+            homeScreenPreviewBanner
                 .padding(.horizontal, 18)
+                .padding(.bottom, 14)
 
-            bundleIDSettings
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
+            Divider().padding(.horizontal, 18)
 
-            Divider()
-                .padding(.horizontal, 18)
+            // Group 1: Appearance & Coexistence
+            VStack(alignment: .leading, spacing: 14) {
+                iconSelectorSection
+                displayNameSection
+                bundleIDSection
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 14)
 
-            Toggle(isOn: $sideloadlyCompatibility) {
-                HStack(alignment: .top, spacing: 10) {
-                    IconBadge(systemName: "wrench.and.screwdriver", color: AppTheme.brandCyan, size: 30)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Sideloadly 兼容")
-                            .font(.subheadline.weight(.semibold))
-                        Text("用 Sideloadly v0.80 签名时，遇到安装失败或打不开可开启。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
+            Divider().padding(.horizontal, 18)
+
+            // Group 2: System Enhancements & Compatibility
+            VStack(alignment: .leading, spacing: 14) {
+                Toggle(isOn: binding(\.enableIPadMultitasking)) {
+                    HStack(alignment: .top, spacing: 10) {
+                        IconBadge(systemName: "rectangle.split.2x1", color: AppTheme.brandCyan, size: 30)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("解锁 iPad 分屏与台前调度")
+                                .font(.subheadline.weight(.semibold))
+                            Text("允许 iPad 多任务分屏或自由缩放窗口，边看攻略边抄作业。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                     }
                 }
+
+                Toggle(isOn: binding(\.sideloadlyCompatibility)) {
+                    HStack(alignment: .top, spacing: 10) {
+                        IconBadge(systemName: "wrench.and.screwdriver", color: AppTheme.brandCyan, size: 30)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Sideloadly 兼容")
+                                .font(.subheadline.weight(.semibold))
+                            Text("使用 Sideloadly 签名若遇到安装失败或闪退可开启。")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "sparkles")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.brandCyan)
+                        .padding(.top, 2)
+                    Text("已默认开启 ProMotion 高刷支持。帧率、后台混音、独立静音与黑屏挂机均可在游戏内悬浮控制台随时免重签调节。")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(AppTheme.brandCyan.opacity(colorScheme == .dark ? 0.12 : 0.07))
+                )
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 14)
         }
         .appCard(cornerRadius: 20)
+        .onChange(of: selectedPhotoItem) { newItem in
+            guard let newItem else { return }
+            selectedPhotoItem = nil
+            onSelectPhotoItem(newItem)
+        }
+        .alert("新建打包方案", isPresented: $isShowingCreatePresetAlert) {
+            TextField("例如：B服小号 / iPad大屏（留空自动命名）", text: $presetNameDraft)
+            Button("取消", role: .cancel) {}
+            Button("创建") {
+                presetStore.createCustomPresetFromActive(named: presetNameDraft)
+            }
+        } message: {
+            Text("将复制当前设置作为新方案，方便不同账号或设备一键切换。")
+        }
+        .alert("重命名方案", isPresented: $isShowingRenamePresetAlert) {
+            TextField("输入新名称", text: $presetNameDraft)
+            Button("取消", role: .cancel) {}
+            Button("保存") {
+                presetStore.renamePreset(id: preset.id, to: presetNameDraft)
+            }
+        }
     }
 
-    private var bundleIDSettings: some View {
+    // MARK: - Home Screen Live Preview
+
+    private var homeScreenPreviewBanner: some View {
+        HStack(spacing: 14) {
+            VStack(spacing: 5) {
+                homeScreenIconView(size: 56)
+                Text(preset.effectiveDisplayNamePreview)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .frame(maxWidth: 74)
+            }
+            .padding(.vertical, 4)
+
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    Text("桌面效果预览")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.primary)
+                    if preset.enableIPadMultitasking {
+                        StatusPill(text: "iPad分屏", color: .indigo)
+                    }
+                }
+
+                Text(preset.effectiveBundleIDDisplay)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                Text(iconSummaryText)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .fill(
+                    colorScheme == .dark
+                        ? Color.white.opacity(0.05)
+                        : Color(.tertiarySystemFill).opacity(0.60)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                        .strokeBorder(
+                            colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05),
+                            lineWidth: 0.75
+                        )
+                )
+        )
+    }
+
+    private var iconSummaryText: String {
+        switch preset.iconMode {
+        case .biliBadge:
+            return "内置带「B」角标图标 · 一眼区分官服"
+        case .original:
+            return "保留宿主原版桌面图标"
+        case .customImage:
+            if isProcessingCustomIcon {
+                return "正在处理并裁切自定义图标…"
+            }
+            if hasCustomIcon {
+                return preset.overlayBiliBadgeOnCustomIcon
+                    ? "自定义图标（已叠加右下角 B 角标）"
+                    : "自定义图标（已可视化裁切生成全套图标）"
+            }
+            return "请选择一张图片并可视化裁切为桌面图标"
+        }
+    }
+
+    @ViewBuilder
+    private func homeScreenIconView(size: CGFloat) -> some View {
+        let radius = size * 0.23
+        ZStack(alignment: .bottomTrailing) {
+            Group {
+                if preset.iconMode == .customImage,
+                   let uiImage = customIconImage {
+                    Image(uiImage: uiImage)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    LinearGradient(
+                        colors: [AppTheme.brandNavyStart, AppTheme.brandNavyEnd],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    .overlay(
+                        Image(systemName: preset.iconMode == .customImage ? "photo.badge.plus" : "gamecontroller.fill")
+                            .font(.system(size: size * 0.38, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.88))
+                    )
+                }
+            }
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 0.75)
+            )
+            .shadow(color: Color.black.opacity(0.18), radius: 6, y: 3)
+
+            let showBadge = (preset.iconMode == .biliBadge) ||
+                (preset.iconMode == .customImage && preset.overlayBiliBadgeOnCustomIcon && hasCustomIcon)
+            if showBadge {
+                let badgeSize = size * 0.34
+                Text("B")
+                    .font(.system(size: badgeSize * 0.62, weight: .heavy, design: .rounded))
+                    .foregroundStyle(.white)
+                    .frame(width: badgeSize, height: badgeSize)
+                    .background(
+                        RoundedRectangle(cornerRadius: badgeSize * 0.28, style: .continuous)
+                            .fill(AppTheme.brandCyan)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: badgeSize * 0.28, style: .continuous)
+                                    .strokeBorder(Color(red: 0.055, green: 0.075, blue: 0.11), lineWidth: 1.2)
+                            )
+                    )
+                    .padding(size * 0.06)
+            }
+        }
+    }
+
+    // MARK: - Section 1: Icon Selector
+
+    private var iconSelectorSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                IconBadge(systemName: "app.badge", color: AppTheme.brandCyan, size: 30)
+                Text("桌面图标")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                if preset.iconMode == .customImage && hasCustomIcon && !isProcessingCustomIcon {
+                    HStack(spacing: 12) {
+                        Button("调整裁切") {
+                            onRecropCustomIcon()
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(AppTheme.brandCyan)
+
+                        Button("清除图片") {
+                            withAnimation(.easeInOut(duration: 0.16)) {
+                                presetStore.clearCustomIcon()
+                            }
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(.red)
+                    }
+                }
+            }
+
+            HStack(spacing: 8) {
+                iconModeChip(title: "B 服图标", icon: "sparkles", mode: .biliBadge)
+                iconModeChip(title: "保留原版", icon: "square", mode: .original)
+                iconModeChip(title: "自定义", icon: "photo", mode: .customImage)
+            }
+
+            if preset.iconMode == .customImage {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                            Label("从相册选图", systemImage: "photo.on.rectangle")
+                        }
+                        .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan, compact: true))
+                        .disabled(isProcessingCustomIcon)
+
+                        Button(action: onImportIconFromFiles) {
+                            Label("从文件选图", systemImage: "folder")
+                        }
+                        .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan, compact: true))
+                        .disabled(isProcessingCustomIcon)
+                    }
+
+                    if hasCustomIcon && !isProcessingCustomIcon {
+                        Button(action: onRecropCustomIcon) {
+                            Label("可视化裁切 / 调整取景框", systemImage: "crop")
+                        }
+                        .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan, compact: true))
+                    }
+
+                    if isProcessingCustomIcon {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                                .controlSize(.small)
+                            Text("正在载入图片…")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    Toggle("在自定义图标右下角叠加「B」角标", isOn: binding(\.overlayBiliBadgeOnCustomIcon))
+                        .font(.caption)
+
+                    if let customIconErrorNotice {
+                        Text(customIconErrorNotice)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    } else if !hasCustomIcon && !isProcessingCustomIcon {
+                        Text("支持 PNG / JPEG / HEIC，选图后可自由拖动与双指缩放裁切为正方形图标。")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                }
+                .padding(11)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(.tertiarySystemFill).opacity(0.65))
+                )
+            }
+        }
+    }
+
+    private func iconModeChip(title: String, icon: String, mode: PatchIconMode) -> some View {
+        let isSelected = (preset.iconMode == mode)
+        return Button {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                presetStore.updateActivePreset { preset in
+                    if mode == .customImage && preset.iconMode != .customImage && preset.customIconFileName == nil {
+                        preset.overlayBiliBadgeOnCustomIcon = false
+                    }
+                    preset.iconMode = mode
+                }
+            }
+        } label: {
+            VStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(isSelected ? AppTheme.brandCyan : .secondary)
+                Text(title)
+                    .font(.caption.weight(isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? .primary : .secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? AppTheme.brandCyan.opacity(colorScheme == .dark ? 0.18 : 0.10)
+                            : Color(.tertiarySystemFill).opacity(0.65)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(
+                                isSelected ? AppTheme.brandCyan.opacity(0.65) : Color.clear,
+                                lineWidth: 1.3
+                            )
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Section 2: Display Name
+
+    private var displayNameSection: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 10) {
+                IconBadge(systemName: "textformat", color: AppTheme.brandCyan, size: 30)
+                Text("桌面显示名称")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                if !preset.customDisplayName.isEmpty {
+                    Button("恢复默认") {
+                        presetStore.updateActivePreset { $0.customDisplayName = "" }
+                    }
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.brandCyan)
+                }
+            }
+
+            TextField("默认：明日方舟（可填如 明日方舟B / 方舟小号）", text: binding(\.customDisplayName))
+                .textFieldStyle(.roundedBorder)
+                .font(.subheadline)
+                .submitLabel(.done)
+
+            if !preset.isDisplayNameValid {
+                Text("名称长度不能超过 64 个字符，且不能包含斜杠（/ 或 \\）或控制字符。")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+        }
+    }
+
+    // MARK: - Section 3: Bundle ID
+
+    private var bundleIDSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
                 IconBadge(systemName: "shippingbox", color: AppTheme.brandCyan, size: 30)
                 Text("应用包名")
                     .font(.subheadline.weight(.semibold))
                 Spacer(minLength: 4)
-                Picker("应用包名", selection: $outputBundleIDMode) {
+                Picker("应用包名", selection: binding(\.outputBundleIDMode)) {
                     ForEach(OutputBundleIDMode.allCases, id: \.self) { mode in
                         Text(mode.title).tag(mode)
                     }
@@ -106,9 +527,9 @@ struct PatchOptionsCard: View {
                 .pickerStyle(.menu)
             }
 
-            switch outputBundleIDMode {
+            switch preset.outputBundleIDMode {
             case .original:
-                Text("沿用官服原包名（默认），可直接覆盖更新旧版 B 服；如需与官服共存，请切换为「与官服共存」。")
+                Text("沿用官服原包名（默认），可直接覆盖更新旧版 B 服；如需与官服双开共存，可切换方案或改为「与官服共存」。")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -124,7 +545,7 @@ struct PatchOptionsCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             case .custom:
-                TextField("例如 com.example.arknights.bili", text: $customOutputBundleID)
+                TextField("例如 com.example.arknights.bili", text: binding(\.customOutputBundleID))
                     .accessibilityLabel("自定义应用包名")
                     .textFieldStyle(.roundedBorder)
                     .font(.subheadline.monospaced())
@@ -132,8 +553,8 @@ struct PatchOptionsCard: View {
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
-                if !isBundleIDValid {
-                    let isEmpty = customOutputBundleID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                if !preset.isBundleIDValid {
+                    let isEmpty = preset.trimmedCustomBundleID.isEmpty
                     Text(isEmpty
                          ? "请填写至少两段的包名，例如 com.example.arknights.bili。"
                          : "包名格式有误：需类似 com.example.arknights.bili，至少两段，仅支持英文字母、数字、连字符和英文句点。")
@@ -145,85 +566,14 @@ struct PatchOptionsCard: View {
         }
     }
 
-    private func iconChoiceTile(
-        title: String,
-        subtitle: String,
-        showBiliBadge: Bool,
-        isSelected: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                miniIconPreview(showBiliBadge: showBiliBadge)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text(subtitle)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.85)
+    private func binding<T>(_ keyPath: WritableKeyPath<PackagingPreset, T>) -> Binding<T> {
+        Binding(
+            get: { presetStore.activePreset[keyPath: keyPath] },
+            set: { newValue in
+                presetStore.updateActivePreset { preset in
+                    preset[keyPath: keyPath] = newValue
                 }
-
-                Spacer(minLength: 2)
-
-                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(isSelected ? AppTheme.brandCyan : Color(.tertiaryLabel))
             }
-            .padding(.horizontal, 11)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity)
-            .background(
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(
-                        isSelected
-                            ? AppTheme.brandCyan.opacity(colorScheme == .dark ? 0.16 : 0.09)
-                            : Color(.tertiarySystemFill).opacity(0.65)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
-                            .strokeBorder(
-                                isSelected ? AppTheme.brandCyan.opacity(0.65) : Color.clear,
-                                lineWidth: 1.4
-                            )
-                    )
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func miniIconPreview(showBiliBadge: Bool) -> some View {
-        ZStack(alignment: .bottomTrailing) {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [AppTheme.brandNavyStart, AppTheme.brandNavyEnd],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: 34, height: 34)
-                .overlay(
-                    Image(systemName: "gamecontroller.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.88))
-                )
-
-            if showBiliBadge {
-                Text("B")
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
-                    .foregroundStyle(.white)
-                    .frame(width: 15, height: 15)
-                    .background(
-                        RoundedRectangle(cornerRadius: 4.5, style: .continuous)
-                            .fill(AppTheme.brandCyan)
-                    )
-                    .offset(x: 3, y: 3)
-            }
-        }
-        .padding(.trailing, showBiliBadge ? 2 : 0)
+        )
     }
 }
