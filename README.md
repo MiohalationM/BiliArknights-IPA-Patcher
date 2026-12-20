@@ -42,14 +42,6 @@
 
 ---
 
-> [!TIP]
-> **没有 TrollStore（巨魔商店）或长期签名证书，只想轻量登 B 服、不想折腾砸壳和 7 天续签？**
-> 推荐优先看社区免重签方案：[**Naptila/arknights-ios-bilibili**](https://github.com/Naptila/arknights-ios-bilibili)（搭配 App Store 原版客户端与 Quantumult X / Shadowrocket / Loon / ProxyPin 使用）。
->
-> **已有巨魔商店、长期证书或常用自签工具**，想要 **120Hz 高刷、黑屏挂机、悬浮控制台、图标多开**（官服也能用），或者希望装好点开即玩、不依赖代理的独立 B 服客户端，直接使用本工具（**AKPatcher**）即可。
-
----
-
 ## 核心能力
 
 > 不改你的日常玩法，只在《明日方舟》iOS 客户端上叠加一层可随时开关的本地增强——官服玩家直接享高刷和挂机工具，B 服玩家同时获得离线独立登录。
