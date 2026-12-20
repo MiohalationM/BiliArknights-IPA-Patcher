@@ -19,8 +19,13 @@ struct ExportReadyCard: View {
     let onDeleteAndFreeSpace: () -> Void
     let onSelectAnother: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showDeleteConfirmation = false
     @State private var showTechnicalSummary = false
+
+    private var allDirectInstallers: [DirectInstallerTarget] {
+        availableDirectInstallers + [.trollStore]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -38,6 +43,9 @@ struct ExportReadyCard: View {
                         Text(exportedFileName != nil ? "已保存到「文件」" : "打包完成")
                             .font(.headline)
                         adaptationBadge
+                        if result.pureChannelOnly {
+                            StatusPill(text: "纯净切服", color: .teal)
+                        }
                         if result.isRepatchOfSelfPatchedIPA {
                             StatusPill(text: "二次修补", color: AppTheme.brandCyan)
                         }
@@ -122,17 +130,25 @@ struct ExportReadyCard: View {
                 )
             }
 
-            // Clear player next-step callout
+            // Scannable 2-line player next-step callout
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "hand.tap.fill")
+                Image(systemName: result.pureChannelOnly ? "shield.lefthalf.filled" : "hand.tap.fill")
                     .font(.subheadline)
-                    .foregroundStyle(AppTheme.brandCyan)
+                    .foregroundStyle(
+                        result.pureChannelOnly
+                            ? AppTheme.pureForeground(for: colorScheme)
+                            : AppTheme.brandForeground(for: colorScheme)
+                    )
                     .padding(.top, 1)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("下一步怎么安装与开启控制台？")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(result.pureChannelOnly ? "纯净切服模式已生效" : "安装后如何使用？")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.primary)
-                    Text("安装后启动游戏，在登录页点悬浮标签可切 B 服 / 官服与配置；进入游戏后自动切换为侧边极细白条（静置淡隐贴边），点击可随时调 120Hz、静音与黑屏挂机，也能在面板里一键临时隐藏。")
+                    Text(
+                        result.pureChannelOnly
+                            ? "• 仅在登录页显示极简切服标签，进入游戏后彻底隐身。\n• 零悬浮条、零增强钩子；需要控制台时随时导回无损切换。"
+                            : "• 登录页轻点悬浮标签可切 B 服 / 官服与一键换号。\n• 进游戏后收起为侧边纯白微条，随时调 120Hz、静音与黑屏 30Hz 挂机。"
+                    )
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -142,7 +158,10 @@ struct ExportReadyCard: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: 13, style: .continuous)
-                    .fill(AppTheme.brandCyan.opacity(0.09))
+                    .fill(
+                        (result.pureChannelOnly ? Color.teal : AppTheme.brandCyan)
+                            .opacity(colorScheme == .dark ? 0.14 : 0.08)
+                    )
             )
 
             // Clean 2x2 Key Metrics Grid
@@ -161,6 +180,7 @@ struct ExportReadyCard: View {
                 VStack(spacing: 8) {
                     metricRow("输出文件名", value: result.suggestedExportFilename, monospaced: true)
                     metricRow("输出包名", value: result.outputBundleID, monospaced: true)
+                    metricRow("运行模式", value: result.pureChannelOnly ? "纯净切服（零增强钩子）" : "完整增强（控制台 + 高刷/挂机）")
                     if let displayName = result.outputDisplayName {
                         metricRow("桌面名称", value: displayName)
                     }
@@ -183,110 +203,123 @@ struct ExportReadyCard: View {
             .font(.footnote.weight(.medium))
             .foregroundStyle(.secondary)
 
-            // Primary universal export CTA (self-chosen Files location) + 1-tap overwrite in App Documents
+            // Clear 1-Primary + Compact Secondary Export & Direct Install Hierarchy
             VStack(spacing: 10) {
-                Button(action: onExport) {
-                    Label(
-                        isSavedInAppDocuments
-                            ? "另存一份到「文件」（自选位置）"
-                            : (exportedFileName != nil ? "再次导出到「文件」（自选位置）" : "导出到「文件」（自选位置）"),
-                        systemImage: "square.and.arrow.up"
-                    )
-                }
-                .buttonStyle(AppPrimaryButtonStyle())
-                .disabled(isSavingToAppDocuments)
-
                 if !isSavedInAppDocuments {
                     Button(action: onSaveToAppDocuments) {
                         HStack(spacing: 8) {
                             if isSavingToAppDocuments {
-                                ProgressView().controlSize(.mini).tint(.green)
+                                ProgressView().controlSize(.mini).tint(.white)
                             } else {
-                                Image(systemName: existingAppDocumentsFileExists ? "arrow.triangle.2.circlepath.doc.on.clipboard" : "folder.badge.plus")
+                                Image(systemName: existingAppDocumentsFileExists
+                                      ? "arrow.triangle.2.circlepath.doc.on.clipboard"
+                                      : "folder.badge.plus")
                             }
                             Text(
                                 existingAppDocumentsFileExists
-                                    ? "覆盖保存到『AKPatcher』目录（省空间）"
+                                    ? "覆盖保存到『AKPatcher』目录"
                                     : "保存到『AKPatcher』目录（省空间）"
                             )
                         }
                     }
-                    .buttonStyle(AppSecondaryButtonStyle(tint: .green))
+                    .buttonStyle(AppPrimaryButtonStyle())
                     .disabled(isSavingToAppDocuments)
 
                     Text(
                         existingAppDocumentsFileExists
-                            ? "「我的 iPhone → AKPatcher」已有同名文件，点击直接原地覆盖并清空暂存（不留副本）。"
-                            : "直接移入「我的 iPhone → AKPatcher」并清空暂存；下次同版本二次修补可直接覆盖。"
+                            ? "将原地覆盖「我的 iPhone → AKPatcher」中的同名包并自动释放暂存。"
+                            : "直接移入「我的 iPhone → AKPatcher」并清空暂存，不留重复副本。"
                     )
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
+
+                    HStack(spacing: 10) {
+                        Button(action: onExport) {
+                            Label(
+                                exportedFileName != nil ? "再次另存" : "另存到「文件」",
+                                systemImage: "square.and.arrow.up"
+                            )
+                        }
+                        .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan, compact: true))
+                        .disabled(isSavingToAppDocuments)
+
+                        Button(action: onShare) {
+                            Label("分享 / 隔空投送", systemImage: "paperplane")
+                        }
+                        .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan, compact: true))
+                        .disabled(isSavingToAppDocuments)
+                    }
+                } else {
+                    Button(action: onExport) {
+                        Label("另存副本到「文件」（自选位置）", systemImage: "square.and.arrow.up")
+                    }
+                    .buttonStyle(AppPrimaryButtonStyle())
+                    .disabled(isSavingToAppDocuments)
+
+                    Button(action: onShare) {
+                        Label("分享 / 隔空投送（LiveContainer / Sideloadly）", systemImage: "paperplane")
+                    }
+                    .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan, compact: true))
+                    .disabled(isSavingToAppDocuments)
                 }
 
-                // Detected third-party direct installers (SideStore / AltStore) + opt-in TrollStore loopback transfer
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("本机离线回环直装")
+                // Compact local loopback direct installers (SideStore / AltStore / TrollStore)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("本机离线直装")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .padding(.top, 2)
 
-                    ForEach(availableDirectInstallers) { target in
-                        Button {
-                            onDirectInstall(target)
+                    if allDirectInstallers.count == 2 {
+                        HStack(spacing: 10) {
+                            ForEach(allDirectInstallers) { target in
+                                directInstallButton(for: target)
+                            }
+                        }
+                    } else {
+                        ForEach(allDirectInstallers) { target in
+                            directInstallButton(for: target)
+                        }
+                    }
+
+                    Text("使用 TrollStore 直装需先在其设置中开启 URL Scheme。")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
+
+                Divider().padding(.top, 2)
+
+                // Quiet bottom utility row (cache cleanup + return home)
+                HStack(spacing: 12) {
+                    if !isSavedInAppDocuments {
+                        Button(role: .destructive) {
+                            showDeleteConfirmation = true
                         } label: {
-                            HStack(spacing: 8) {
-                                if isStartingDirectInstall {
-                                    ProgressView().controlSize(.mini).tint(AppTheme.brandCyan)
-                                } else {
-                                    Image(systemName: target.systemImage)
-                                }
-                                Text(target.actionTitle)
-                            }
+                            Label("清理暂存（\(formattedBytes(result.outputBytes))）", systemImage: "trash")
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(.red)
+                                .padding(.vertical, 6)
                         }
-                        .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan))
-                        .disabled(isStartingDirectInstall || isSavingToAppDocuments)
+                        .disabled(isSavingToAppDocuments)
+
+                        Spacer(minLength: 8)
+                    } else {
+                        Spacer(minLength: 0)
                     }
 
-                    Button {
-                        onDirectInstall(.trollStore)
-                    } label: {
-                        HStack(spacing: 8) {
-                            if isStartingDirectInstall {
-                                ProgressView().controlSize(.mini).tint(AppTheme.brandCyan)
-                            } else {
-                                Image(systemName: DirectInstallerTarget.trollStore.systemImage)
-                            }
-                            Text(DirectInstallerTarget.trollStore.actionTitle)
-                        }
+                    Button(action: onSelectAnother) {
+                        Text("返回首页")
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 6)
                     }
-                    .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan, compact: true))
-                    .disabled(isStartingDirectInstall || isSavingToAppDocuments)
-                }
-
-                Button(action: onShare) {
-                    Label("分享 / 隔空投送（LiveContainer / Sideloadly 等）", systemImage: "paperplane")
-                }
-                .buttonStyle(AppSecondaryButtonStyle(tint: .indigo, compact: true))
-                .disabled(isSavingToAppDocuments)
-
-                if !isSavedInAppDocuments {
-                    Button(role: .destructive) {
-                        showDeleteConfirmation = true
-                    } label: {
-                        Label("清理暂存文件（释放 \(formattedBytes(result.outputBytes))）", systemImage: "trash")
-                    }
-                    .buttonStyle(AppSecondaryButtonStyle(tint: .red))
                     .disabled(isSavingToAppDocuments)
-                }
 
-                Button(action: onSelectAnother) {
-                    Text("返回首页")
-                        .font(.footnote.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 4)
+                    if isSavedInAppDocuments {
+                        Spacer(minLength: 0)
+                    }
                 }
-                .disabled(isSavingToAppDocuments)
             }
         }
         .padding(20)
@@ -304,6 +337,25 @@ struct ExportReadyCard: View {
                 ? "你已将安装包保存到「文件」。清理本地暂存不会影响已导出的文件，也不会改动原游戏包。"
                 : "请确认已安装完成或已导出备份。如果现在清理，下次需要重新打包。")
         }
+    }
+
+    private func directInstallButton(for target: DirectInstallerTarget) -> some View {
+        Button {
+            onDirectInstall(target)
+        } label: {
+            HStack(spacing: 6) {
+                if isStartingDirectInstall {
+                    ProgressView().controlSize(.mini).tint(AppTheme.brandForeground(for: colorScheme))
+                } else {
+                    Image(systemName: target.systemImage)
+                }
+                Text(target.actionTitle)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+        }
+        .buttonStyle(AppSecondaryButtonStyle(tint: AppTheme.brandCyan, compact: true))
+        .disabled(isStartingDirectInstall || isSavingToAppDocuments)
     }
 
     private var iconModeLabel: String {

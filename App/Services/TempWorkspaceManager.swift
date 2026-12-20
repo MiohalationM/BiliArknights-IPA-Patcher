@@ -375,7 +375,8 @@ enum TempWorkspaceManager {
             outputDisplayName: result.outputDisplayName,
             enabledIPadMultitasking: result.enabledIPadMultitasking,
             isRepatchOfSelfPatchedIPA: result.isRepatchOfSelfPatchedIPA,
-            previousPackagingRevision: result.previousPackagingRevision
+            previousPackagingRevision: result.previousPackagingRevision,
+            pureChannelOnly: result.pureChannelOnly
         )
     }
 

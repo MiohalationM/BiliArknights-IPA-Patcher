@@ -78,6 +78,7 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
     public let enabledIPadMultitasking: Bool
     public let isRepatchOfSelfPatchedIPA: Bool
     public let previousPackagingRevision: String?
+    public let pureChannelOnly: Bool
 
     public init(
         outputURL: URL,
@@ -100,7 +101,8 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         outputDisplayName: String? = nil,
         enabledIPadMultitasking: Bool = false,
         isRepatchOfSelfPatchedIPA: Bool = false,
-        previousPackagingRevision: String? = nil
+        previousPackagingRevision: String? = nil,
+        pureChannelOnly: Bool = false
     ) {
         self.outputURL = outputURL
         self.suggestedExportFilename = suggestedExportFilename
@@ -123,6 +125,7 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         self.enabledIPadMultitasking = enabledIPadMultitasking
         self.isRepatchOfSelfPatchedIPA = isRepatchOfSelfPatchedIPA
         self.previousPackagingRevision = previousPackagingRevision
+        self.pureChannelOnly = pureChannelOnly
     }
 
     enum CodingKeys: String, CodingKey {
@@ -147,6 +150,7 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         case enabledIPadMultitasking
         case isRepatchOfSelfPatchedIPA
         case previousPackagingRevision
+        case pureChannelOnly
     }
 
     public init(from decoder: Decoder) throws {
@@ -173,5 +177,6 @@ public struct PatchExecutionResult: Sendable, Hashable, Codable {
         self.enabledIPadMultitasking = (try? c.decodeIfPresent(Bool.self, forKey: .enabledIPadMultitasking)) ?? false
         self.isRepatchOfSelfPatchedIPA = (try? c.decodeIfPresent(Bool.self, forKey: .isRepatchOfSelfPatchedIPA)) ?? false
         self.previousPackagingRevision = try? c.decodeIfPresent(String.self, forKey: .previousPackagingRevision)
+        self.pureChannelOnly = (try? c.decodeIfPresent(Bool.self, forKey: .pureChannelOnly)) ?? false
     }
 }

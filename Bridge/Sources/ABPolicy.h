@@ -46,10 +46,17 @@ typedef enum {
 
 bool ABCanSwitchChannel(bool inGame, bool loginBusy, bool enteringServer);
 bool ABCanSummonConsole(bool loginBusy, bool enteringServer);
+bool ABCanSummonConsoleWithPureMode(bool inGame, bool loginBusy, bool enteringServer,
+                                    bool pureChannelOnly);
 ABOverlayVisualState ABResolveOverlayVisualState(ABOverlayDisplayMode mode,
                                                  bool inGame,
                                                  bool loginBusy,
                                                  bool enteringServer);
+ABOverlayVisualState ABResolveOverlayVisualStateWithPureMode(ABOverlayDisplayMode mode,
+                                                             bool inGame,
+                                                             bool loginBusy,
+                                                             bool enteringServer,
+                                                             bool pureChannelOnly);
 bool ABIsTemporarilyHidden(bool hideForSession,
                            double hideUntilMonotonic,
                            double nowMonotonic);

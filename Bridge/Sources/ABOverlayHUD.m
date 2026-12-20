@@ -312,7 +312,9 @@ typedef NS_ENUM(NSInteger, ABControlTag) {
 
         self.window = window;
         [self buildTriggerIfNeeded];
-        [self installWindowSummonRecognizersOnWindow:window];
+        if (!ABIsPureChannelOnlyMode()) {
+            [self installWindowSummonRecognizersOnWindow:window];
+        }
         [window addSubview:self.triggerButton];
         self.lastWindowBounds = CGRectZero;
         [self bumpTriggerActivityAndScheduleIdleDim];
@@ -404,6 +406,7 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 }
 
 - (void)handlePassiveTapAtPoint:(CGPoint)pt timestamp:(CFTimeInterval)now {
+    if (ABIsPureChannelOnlyMode()) return;
     UIWindow *window = self.window;
     if (!window || self.consoleOpen || [ABTweaks sharedTweaks].afkMaskActive) return;
     if (!ABCanSummonConsoleNow() || ABWindowHasPresentedModal(window)) return;
@@ -627,12 +630,15 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
     pan.maximumNumberOfTouches = 1;
     [btn addGestureRecognizer:pan];
 
-    UILongPressGestureRecognizer *lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self
-                                                                                     action:@selector(onTriggerLongPress:)];
-    lp.minimumPressDuration = 0.55;
-    lp.allowableMovement = 10.0;
-    lp.delegate = self;
-    [btn addGestureRecognizer:lp];
+    UILongPressGestureRecognizer *lp = nil;
+    if (!ABIsPureChannelOnlyMode()) {
+        lp = [[UILongPressGestureRecognizer alloc] initWithTarget:self
+                                                           action:@selector(onTriggerLongPress:)];
+        lp.minimumPressDuration = 0.55;
+        lp.allowableMovement = 10.0;
+        lp.delegate = self;
+        [btn addGestureRecognizer:lp];
+    }
 
     self.triggerButton = btn;
     self.tagSurface = tagSurface;
@@ -741,11 +747,14 @@ shouldRecognizeSimultaneouslyWithGestureRecognizer:(UIGestureRecognizer *)otherG
 - (CGRect)targetConsoleFrameInWindow:(UIWindow *)window {
     UIEdgeInsets inset = window.safeAreaInsets;
     CGFloat availW = MAX(260.0, CGRectGetWidth(window.bounds) - inset.left - inset.right - 20.0);
-    CGFloat availH = MAX(260.0, CGRectGetHeight(window.bounds) - inset.top - inset.bottom - 16.0);
+    CGFloat availH = MAX(220.0, CGRectGetHeight(window.bounds) - inset.top - inset.bottom - 16.0);
 
     CGFloat panelW;
     CGFloat panelH;
-    if ([self shouldUseWideLandscapeLayoutForWidth:availW]) {
+    if (ABIsPureChannelOnlyMode()) {
+        panelW = MIN(296.0, availW);
+        panelH = MIN(214.0, availH);
+    } else if ([self shouldUseWideLandscapeLayoutForWidth:availW]) {
         panelW = MIN(604.0, availW);
         panelH = MIN(352.0, availH);
     } else {
@@ -841,13 +850,16 @@ static BOOL ABWindowHasPresentedModal(UIWindow *window) {
     BOOL biliChanged = (self.lastRenderedBili != isBili);
     BOOL tempHiddenChanged = (self.lastRenderedTempHidden != tempHidden);
 
+    BOOL pureMode = ABIsPureChannelOnlyMode();
+    BOOL afkActive = pureMode ? NO : [ABTweaks sharedTweaks].afkMaskActive;
+
     if (!canSummon && self.consoleOpen) {
         [self closeConsoleAnimated:NO];
     }
 
     BOOL shouldHideTrigger = (visualState == ABOverlayVisualStateHidden) ||
-                             tempHidden ||
-                             [ABTweaks sharedTweaks].afkMaskActive;
+                             (!pureMode && tempHidden) ||
+                             afkActive;
     if (self.triggerButton.hidden != shouldHideTrigger) {
         self.triggerButton.hidden = shouldHideTrigger;
     }
@@ -900,7 +912,7 @@ static BOOL ABWindowHasPresentedModal(UIWindow *window) {
         self.lastRenderedTempHidden = tempHidden;
     }
 
-    if (![ABTweaks sharedTweaks].afkMaskActive && !ABWindowHasPresentedModal(window)) {
+    if (!afkActive && !ABWindowHasPresentedModal(window)) {
         if (self.consoleOpen && self.backdropView && self.consolePanel) {
             [window bringSubviewToFront:self.backdropView];
             [window bringSubviewToFront:self.consolePanel];
@@ -984,6 +996,7 @@ static BOOL ABWindowHasPresentedModal(UIWindow *window) {
 }
 
 - (void)onTriggerLongPress:(UILongPressGestureRecognizer *)gesture {
+    if (ABIsPureChannelOnlyMode()) return;
     if (gesture.state != UIGestureRecognizerStateBegan) return;
     if (self.isDragging || self.consoleOpen || !ABCanSummonConsoleNow()) return;
     if ([ABTweaks sharedTweaks].afkMaskActive) return;
@@ -1008,6 +1021,7 @@ static BOOL ABWindowHasPresentedModal(UIWindow *window) {
 }
 
 - (void)onThreeFingerSummon:(UILongPressGestureRecognizer *)gesture {
+    if (ABIsPureChannelOnlyMode()) return;
     if (gesture.state != UIGestureRecognizerStateBegan) return;
     if ([ABTweaks sharedTweaks].afkMaskActive) {
         ABHapticImpact(UIImpactFeedbackStyleLight);
@@ -1478,6 +1492,12 @@ static BOOL ABWindowHasPresentedModal(UIWindow *window) {
     BOOL isBili = ABUseBili ? YES : NO;
     BOOL canSwitch = ABCanSwitchChannelNow();
 
+    if (ABIsPureChannelOnlyMode()) {
+        self.activeScrollView = nil;
+        [self buildPureChannelModalInContainer:container width:W height:H isBili:isBili canSwitch:canSwitch];
+        return;
+    }
+
     CGFloat contentTopY = 0.0;
     if (isWide) {
         contentTopY = [self buildWideHeaderInContainer:container width:W isBili:isBili canSwitch:canSwitch];
@@ -1511,6 +1531,98 @@ static BOOL ABWindowHasPresentedModal(UIWindow *window) {
     if (savedY > 0.0 && maxOffset > 0.0) {
         scroll.contentOffset = CGPointMake(0.0, MIN(savedY, maxOffset));
     }
+}
+
+- (void)buildPureChannelModalInContainer:(UIView *)container
+                                   width:(CGFloat)W
+                                  height:(CGFloat)H
+                                  isBili:(BOOL)isBili
+                               canSwitch:(BOOL)canSwitch {
+    CGFloat pad = 14.0;
+    CGFloat innerW = W - pad * 2.0;
+
+    UIView *dot = [[UIView alloc] initWithFrame:CGRectMake(pad, 20.5, 7.0, 7.0)];
+    dot.layer.cornerRadius = 3.5;
+    dot.backgroundColor = isBili ? ABColorSoftBlue(0.95) : ABColorOfficialDot(0.90);
+    [container addSubview:dot];
+
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(pad + 13.0, 0.0, innerW - 50.0, 48.0)];
+    title.text = @"纯净切服";
+    title.font = [UIFont systemFontOfSize:14.5 weight:UIFontWeightSemibold];
+    title.textColor = ABColorTextPrimary();
+    [container addSubview:title];
+
+    ABHUDButton *closeBtn = [self makePillButtonWithFrame:CGRectMake(W - pad - 28.0, 10.0, 28.0, 28.0)
+                                                    title:@""
+                                               symbolName:@"xmark"
+                                                 selected:NO
+                                                   accent:ABColorTextSecondary()];
+    ABApplyContinuousCorners(closeBtn.layer, 14.0);
+    [closeBtn addTarget:self action:@selector(onBackdropTapped) forControlEvents:UIControlEventTouchUpInside];
+    [container addSubview:closeBtn];
+
+    UIView *divider = [[UIView alloc] initWithFrame:CGRectMake(pad, 48.0, innerW, 0.5)];
+    divider.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.10];
+    [container addSubview:divider];
+
+    CGFloat y = 59.0;
+    if (canSwitch) {
+        UIView *chanTrack = [self makeRecessedTrackWithFrame:CGRectMake(pad, y, innerW, 34.0) cornerRadius:10.0];
+        [container addSubview:chanTrack];
+
+        CGFloat segW = floor((innerW - 6.0) * 0.5);
+        ABHUDButton *biliBtn = [self makeSegmentButtonWithFrame:CGRectMake(2.0, 2.0, segW, 30.0)
+                                                          title:@"B服"
+                                                     symbolName:nil
+                                                       selected:isBili
+                                                         accent:ABColorTextPrimary()];
+        [biliBtn addTarget:self action:@selector(onSelectBiliChannel) forControlEvents:UIControlEventTouchUpInside];
+        [chanTrack addSubview:biliBtn];
+
+        ABHUDButton *offBtn = [self makeSegmentButtonWithFrame:CGRectMake(4.0 + segW, 2.0, innerW - 6.0 - segW, 30.0)
+                                                         title:@"官服"
+                                                    symbolName:nil
+                                                      selected:!isBili
+                                                        accent:ABColorTextPrimary()];
+        [offBtn addTarget:self action:@selector(onSelectOfficialChannel) forControlEvents:UIControlEventTouchUpInside];
+        [chanTrack addSubview:offBtn];
+    } else {
+        ABHUDButton *lockPill = [self makePillButtonWithFrame:CGRectMake(pad, y, innerW, 34.0)
+                                                        title:(isBili ? @"当前 B服 · 登录中已锁定" : @"当前 官服 · 登录中已锁定")
+                                                   symbolName:@"lock.fill"
+                                                     selected:NO
+                                                       accent:ABColorTextSecondary()];
+        [lockPill addTarget:self action:@selector(onLockedChannelTapped) forControlEvents:UIControlEventTouchUpInside];
+        [container addSubview:lockPill];
+    }
+
+    y += 44.0;
+    ABHUDButton *acctBtn = [self makePillButtonWithFrame:CGRectMake(pad, y, innerW, 34.0)
+                                                   title:@"切换账号（清除自动登录）"
+                                              symbolName:@"arrow.left.arrow.right"
+                                                selected:NO
+                                                  accent:ABColorTextSecondary()];
+    acctBtn.enabled = canSwitch;
+    acctBtn.alpha = canSwitch ? 1.0 : 0.45;
+    [acctBtn addTarget:self action:@selector(onQuickAccountSwitch) forControlEvents:UIControlEventTouchUpInside];
+    [container addSubview:acctBtn];
+
+    y += 42.0;
+    ABHUDButton *copyBtn = [self makePillButtonWithFrame:CGRectMake(pad, y, innerW, 32.0)
+                                                   title:@"复制脱敏诊断报告"
+                                              symbolName:@"doc.on.doc"
+                                                selected:NO
+                                                  accent:ABColorTextSecondary()];
+    [copyBtn addTarget:self action:@selector(onCopyDiagnostics) forControlEvents:UIControlEventTouchUpInside];
+    [container addSubview:copyBtn];
+
+    CGFloat footY = MIN(H - 22.0, y + 40.0);
+    UILabel *foot = [[UILabel alloc] initWithFrame:CGRectMake(pad, footY, innerW, 14.0)];
+    foot.text = @"进游戏后自动隐身 · 未挂载任何增强钩子";
+    foot.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightRegular];
+    foot.textColor = ABColorTextMuted();
+    foot.textAlignment = NSTextAlignmentCenter;
+    [container addSubview:foot];
 }
 
 - (CGFloat)buildWideHeaderInContainer:(UIView *)container width:(CGFloat)W isBili:(BOOL)isBili canSwitch:(BOOL)canSwitch {
@@ -2567,6 +2679,9 @@ static BOOL ABWindowHasPresentedModal(UIWindow *window) {
 
 - (NSString *)formattedDiagnosticsReport {
     NSString *baseDiag = [self.delegate overlayHUDBuildSanitizedDiagnostics] ?: @"诊断信息不可用";
+    if (ABIsPureChannelOnlyMode()) {
+        return baseDiag;
+    }
     ABSummonGestureMode gm = [ABProfileStore sharedStore].summonGestureMode;
     BOOL tempHidden = [self isTemporarilyHiddenNow];
     return [NSString stringWithFormat:@"%@\n呼出热区: %@%@",

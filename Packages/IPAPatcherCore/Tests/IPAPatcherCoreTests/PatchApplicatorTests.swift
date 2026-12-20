@@ -1297,6 +1297,154 @@ final class PatchApplicatorTests: XCTestCase {
         XCTAssertTrue(flexHost.patchProvenance.isForeignModified)
     }
 
+    func testPureChannelOnlyModeAndBidirectionalLosslessRepatch() throws {
+        let kitCtx = try SyntheticIPABuilder.createSyntheticKitEngine(in: tempDir)
+        let engine = kitCtx.engine
+        let kits = kitCtx.verifiedKits
+        let manifest = kitCtx.manifest
+
+        // Attach non-zero optional QoL offsets to prove pure mode strips them and enhanced mode restores them.
+        let baseProfile = kitCtx.runtimeProfile
+        let qolOffsets = IL2CPPOffsetSet(
+            sdkInterfaceClassSlot: baseProfile.il2cppOffsets.sdkInterfaceClassSlot,
+            sdkExternalToolsClassSlot: baseProfile.il2cppOffsets.sdkExternalToolsClassSlot,
+            sdkMetaClassSlot: baseProfile.il2cppOffsets.sdkMetaClassSlot,
+            networkerTypeSlot: baseProfile.il2cppOffsets.networkerTypeSlot,
+            networkerExpectedClass: baseProfile.il2cppOffsets.networkerExpectedClass,
+            gameFlowClassSlot: baseProfile.il2cppOffsets.gameFlowClassSlot,
+            getNetworkConfigFn: baseProfile.il2cppOffsets.getNetworkConfigFn,
+            overrideNetworkOptionsFn: baseProfile.il2cppOffsets.overrideNetworkOptionsFn,
+            createStringFn: baseProfile.il2cppOffsets.createStringFn,
+            internalSDKMetaFn: baseProfile.il2cppOffsets.internalSDKMetaFn,
+            sdkMetaCtorFn: baseProfile.il2cppOffsets.sdkMetaCtorFn,
+            clearAuthStatusFn: baseProfile.il2cppOffsets.clearAuthStatusFn,
+            clearLoginStatusFn: baseProfile.il2cppOffsets.clearLoginStatusFn,
+            getCurrentSceneFn: baseProfile.il2cppOffsets.getCurrentSceneFn,
+            setTargetFrameRateFn: baseProfile.il2cppOffsets.getCurrentSceneFn,
+            setVSyncCountFn: baseProfile.il2cppOffsets.getCurrentSceneFn,
+            setAudioVolumeFn: baseProfile.il2cppOffsets.getCurrentSceneFn,
+            setAudioPauseFn: baseProfile.il2cppOffsets.getCurrentSceneFn
+        )
+        let profileWithQoL = RuntimeOffsetProfile(
+            name: baseProfile.name,
+            revision: baseProfile.revision,
+            bundleID: baseProfile.bundleID,
+            version: baseProfile.version,
+            build: baseProfile.build,
+            unityUUID: baseProfile.unityUUID,
+            unityTextSize: baseProfile.unityTextSize,
+            unityTextSHA256: baseProfile.unityTextSHA256,
+            il2cppOffsets: qolOffsets,
+            fieldOffsets: baseProfile.fieldOffsets
+        )
+
+        let cleanIPA = tempDir.appendingPathComponent("clean-pure-mode.ipa")
+        try SyntheticIPABuilder.createSyntheticIPA(at: cleanIPA, manifest: manifest)
+
+        // Round 1: Pure Channel-Only mode from clean official IPA.
+        let cleanHost = try engine.inspectHost(at: cleanIPA)
+        guard case .matched(let cfg1) = try engine.matchCompatibility(
+            for: cleanHost, verifiedKits: kits, customProfiles: [profileWithQoL]
+        ) else { return XCTFail("Expected Round 1 match") }
+
+        let pureResult = try engine.applyPatch(
+            configuration: cfg1,
+            sourceIPAURL: cleanIPA,
+            workingDirectory: tempDir.appendingPathComponent("round1-pure", isDirectory: true),
+            options: PatchOptions(
+                applyCustomBiliIcons: true,
+                enableAutoAdaptation: false,
+                pureChannelOnly: true
+            )
+        )
+        XCTAssertTrue(pureResult.pureChannelOnly)
+
+        let pureReader = try Zip64Reader(url: pureResult.outputURL)
+        let pureInfo = try PropertyListSerialization.propertyList(
+            from: try pureReader.readData(named: "Payload/Arknights.app/Info.plist"),
+            options: [], format: nil
+        ) as! [String: Any]
+        XCTAssertEqual(pureInfo["ABPureChannelOnly"] as? Bool, true)
+        XCTAssertNil(pureInfo["CADisableMinimumFrameDurationOnPhone"])
+
+        let pureRuntime = try RuntimeOffsetProfile.decode(
+            from: try pureReader.readData(named: "Payload/Arknights.app/ABRuntimeProfile.plist")
+        )
+        XCTAssertEqual(pureRuntime.il2cppOffsets.setTargetFrameRateFn, 0)
+        XCTAssertEqual(pureRuntime.il2cppOffsets.setVSyncCountFn, 0)
+        XCTAssertEqual(pureRuntime.il2cppOffsets.setAudioVolumeFn, 0)
+        XCTAssertEqual(pureRuntime.il2cppOffsets.setAudioPauseFn, 0)
+
+        // Round 2: Losslessly re-patch from Pure Channel-Only -> Enhanced Mode.
+        let pureHost = try engine.inspectHost(at: pureResult.outputURL)
+        XCTAssertTrue(pureHost.patchProvenance.isVerifiedSelfPatched)
+        XCTAssertEqual(pureHost.patchProvenance.receipt?.appliedPureChannelOnly, true)
+        XCTAssertEqual(pureHost.patchProvenance.receipt?.originalHasProMotionKey, false)
+
+        guard case .matched(let cfg2) = try engine.matchCompatibility(
+            for: pureHost, verifiedKits: kits, customProfiles: [profileWithQoL]
+        ) else { return XCTFail("Expected Round 2 match") }
+
+        let enhancedResult = try engine.applyPatch(
+            configuration: cfg2,
+            sourceIPAURL: pureResult.outputURL,
+            workingDirectory: tempDir.appendingPathComponent("round2-enhanced", isDirectory: true),
+            options: PatchOptions(
+                applyCustomBiliIcons: true,
+                enableAutoAdaptation: false,
+                pureChannelOnly: false
+            )
+        )
+        XCTAssertFalse(enhancedResult.pureChannelOnly)
+        XCTAssertTrue(enhancedResult.isRepatchOfSelfPatchedIPA)
+
+        let enhReader = try Zip64Reader(url: enhancedResult.outputURL)
+        let enhInfo = try PropertyListSerialization.propertyList(
+            from: try enhReader.readData(named: "Payload/Arknights.app/Info.plist"),
+            options: [], format: nil
+        ) as! [String: Any]
+        XCTAssertNil(enhInfo["ABPureChannelOnly"])
+        XCTAssertEqual(enhInfo["CADisableMinimumFrameDurationOnPhone"] as? Bool, true)
+
+        let enhRuntime = try RuntimeOffsetProfile.decode(
+            from: try enhReader.readData(named: "Payload/Arknights.app/ABRuntimeProfile.plist")
+        )
+        XCTAssertEqual(enhRuntime.il2cppOffsets.setTargetFrameRateFn, baseProfile.il2cppOffsets.getCurrentSceneFn)
+        XCTAssertEqual(enhRuntime.il2cppOffsets.setAudioPauseFn, baseProfile.il2cppOffsets.getCurrentSceneFn)
+
+        // Round 3: Losslessly re-patch from Enhanced Mode -> back to Pure Channel-Only (cleans ProMotion key & QoL offsets).
+        let enhHost = try engine.inspectHost(at: enhancedResult.outputURL)
+        guard case .matched(let cfg3) = try engine.matchCompatibility(
+            for: enhHost, verifiedKits: kits, customProfiles: [profileWithQoL]
+        ) else { return XCTFail("Expected Round 3 match") }
+
+        let backToPure = try engine.applyPatch(
+            configuration: cfg3,
+            sourceIPAURL: enhancedResult.outputURL,
+            workingDirectory: tempDir.appendingPathComponent("round3-pure-again", isDirectory: true),
+            options: PatchOptions(
+                applyCustomBiliIcons: true,
+                enableAutoAdaptation: false,
+                pureChannelOnly: true
+            )
+        )
+        XCTAssertTrue(backToPure.pureChannelOnly)
+
+        let backReader = try Zip64Reader(url: backToPure.outputURL)
+        let backInfo = try PropertyListSerialization.propertyList(
+            from: try backReader.readData(named: "Payload/Arknights.app/Info.plist"),
+            options: [], format: nil
+        ) as! [String: Any]
+        XCTAssertEqual(backInfo["ABPureChannelOnly"] as? Bool, true)
+        XCTAssertNil(backInfo["CADisableMinimumFrameDurationOnPhone"])
+
+        let backRuntime = try RuntimeOffsetProfile.decode(
+            from: try backReader.readData(named: "Payload/Arknights.app/ABRuntimeProfile.plist")
+        )
+        XCTAssertEqual(backRuntime.il2cppOffsets.setTargetFrameRateFn, 0)
+        XCTAssertEqual(backRuntime.il2cppOffsets.setAudioPauseFn, 0)
+    }
+
     private static func findPython311Plus() -> String? {
         let candidates = [
             "/opt/homebrew/bin/python3",

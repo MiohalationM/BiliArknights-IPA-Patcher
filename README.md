@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest">
-    <img src="https://img.shields.io/badge/release-v2.0.1-035E91" alt="Release v2.0.1" />
+    <img src="https://img.shields.io/badge/release-v2.0.2-035E91" alt="Release v2.0.2" />
   </a>
   <a href="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/actions/workflows/ci.yml">
     <img src="https://github.com/MiohalationM/BiliArknights-IPA-Patcher/actions/workflows/ci.yml/badge.svg" alt="CI" />
@@ -48,7 +48,7 @@
 
 全程在 iPhone / iPad 本机离线完成打包，无需电脑、不上传任何游戏文件；内置自动适配能力，通常在游戏更新后无需等待工具发版即可直接打新包。
 
-- **🎮 增加 B 服支持，装好离线即进**：内嵌完整官方 B 站登录流程，支持账密、短信与极验校验；登录页可一键切换官服 / B 服或清除自动登录换号。装好后点开即玩，无需开代理。
+- **🎮 增加 B 服支持，支持纯净切服模式**：内嵌完整官方 B 站登录流程，支持账密、短信与极验校验；登录页可一键切换官服 / B 服或清除自动登录换号。如果只想安静登 B 服、不想挂载任何增强钩子与悬浮条，打包前可一键切为 **「纯净切服」模式**（进游戏彻底隐身），随时导回可无损切回增强模式。
 - **⚡ 120Hz 高刷与 OLED 黑屏挂机（官服直用）**：无需切换 B 服也能直接使用——支持 ProMotion 自适应 60 / 90 / 120Hz、严重发热自动降频、实时帧率角标、后台听歌混音、自动淡出底部横条、挂机常亮，以及双击即可恢复的纯黑省电遮罩（开启黑屏时默认自动降帧至 30Hz 省电，退出瞬间恢复原帧率）。
 - **🎛️ 局内悬浮控制台，随时一键调节**：进入游戏后自动收起为紧贴屏幕外侧边缘的极细纯白微条，不挡画面与按钮、静置自动淡隐；内置「日常省电 / 高难高刷 / 挂机摸鱼」与自定义预设，不想要时可隐藏 15 分钟 / 1 小时 / 本次启动，顶部三连击或三指长按随时呼出。
 - **🎨 图标裁切、多开共存与无损重打**：支持多套命名方案与桌面实时预览，可从相册或文件双指取景裁切桌面图标、改桌面名称、官服 / B 服双开共存与解锁 iPad 分屏；同一游戏版本下手机只需留一份修补包，随时导回即可无损改图标、改包名或升级补丁底座，并自动拦截第三方改包。
@@ -66,9 +66,9 @@
         <img src="docs/assets/screenshot-home.jpg" alt="AKPatcher 首页与打包方案定制" width="290" />
       </a>
       <br />
-      <b>首页 · 选方案与定制外观</b>
+      <b>首页 · 选方案与运行模式</b>
       <br />
-      <sub>预设切换、桌面效果实时预览、图标裁切与包名定制</sub>
+      <sub>预设切换、桌面实时预览、完整增强 / 纯净切服与外观定制</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <a href="docs/assets/screenshot-export.jpg">
@@ -115,19 +115,20 @@
 | **想换图标、改名或升级新补丁** | 不用重新找原版砸壳包，直接把手机里同版本的已修补 IPA 重新导入 AKPatcher 即可无损重打 |
 | **想和 App Store 官服同时装两个** | 打包前把方案切换为 **「双开共存」**（或自定义应用包名），即可与原版官服并存 |
 | **游戏大版本更新后怎么升级** | 导入新版官服砸壳包重新打包；只要应用包名和之前一致，直接覆盖安装即可保留本地数据 |
+| **只想安静登 B 服，不想要高刷和悬浮条** | 打包前将运行模式切为 **「纯净切服」**，仅保留登录页极简切服弹窗，进游戏后彻底隐身且零增强钩子；日后随时可导回无损切回增强模式 |
 | **打高难时不想看到侧边纯白微条** | 打开控制台点击隐藏按钮（15 分钟 / 1 小时 / 本次启动）；需要时在 **顶部正中连点 3 下**（可切角落）或 **三指长按** 即可呼出 |
 | **用 Sideloadly 签完打开闪退或无图标** | 在首页选包前先打开 **「Sideloadly 兼容」** 开关，重新打包后再签名安装 |
 
 ---
 
 <details>
-<summary><b>查看 v2.0.1 (Build 23) 更新内容</b></summary>
+<summary><b>查看 v2.0.2 (Build 24) 更新内容</b></summary>
 
 <br />
 
-- **黑屏挂机自动降帧 30Hz（底座升级至 `r13`）**：在控制台「黑屏挂机遮罩」卡片新增「黑屏自动降帧 30Hz」开关（默认开启）。开启黑屏挂机时自动把渲染帧率降至 30Hz 大幅省电降温且不影响代理作战稳定性，双击退出黑屏瞬间恢复原定帧率（如 120Hz 或游戏原版）。
-- **文档与项目主页精简重构**：按更易读的玩家视角重写了项目说明与 GitHub Pages 主页，精简术语并折叠技术细节。
-- **v2.0.0 基础能力**：品牌升级为 **Arknights+ IPA Patcher（桌面名 `AKPatcher`）**，提供局内悬浮控制台 2.0、无损二次修补与防篡改校验、多套打包方案、图标可视化裁切、固定版本命名、覆盖保存与本机直发安装器。
+- **新增「纯净切服模式」（底座升级至 `r14`）**：在首页运行模式中可一键切换为「纯净切服」——仅保留登录页极简切服与换号弹窗，进入游戏后彻底隐身，不写入高刷键、不挂载任何渲染/音频/手势增强钩子；依托无损二次修补，随时可将已有修补包导回在「完整增强 ↔ 纯净切服」之间十几秒互切。
+- **App 首页与导出页界面体验优化**：首页精简为一屏直达（「方案预设 + 桌面预览 + 完整增强 / 纯净切服」分段直接呈现，外观与进阶项按需折叠展开），主按钮旁实时提示当前生效方案；内置预设支持一键「还原默认」；导出完成页重构为「保存到『AKPatcher』目录」单主按钮 + 并排另存/分享 + 紧凑直装入口，彻底告别按钮堆叠。
+- **v2.0.1 / v2.0.0 基础能力**：黑屏挂机默认自动降帧至 30Hz 省电、局内悬浮控制台 2.0、无损二次修补与防篡改校验、图标可视化裁切、固定版本命名与本机直发安装器。
 
 </details>
 
@@ -138,7 +139,7 @@
 
 - **核心原理**：纯 Swift 流式 ZIP64 打包（不解压重压游戏主资源，2.84 GB 砸壳包真机约 12.5 秒完成并做全量 CRC 复核）；本机自动解析 IL2CPP v27–v35 元数据与字节级 ABI 定位挂钩点；出包写入 `ABPatchReceipt.plist` 记录原始主程序与 `UnityFramework` 哈希用于二次无损重打与防篡改校验。
 - **开源边界**：仓库不包含闭源第三方 B 站 SDK 载体 `payload.zip` 与构建好的 `.ipa`（已 `.gitignore`），日常使用请直接下载 [Releases](https://github.com/MiohalationM/BiliArknights-IPA-Patcher/releases/latest) 中的未签名 IPA。桥接源码与底座打包详见 [`Bridge/README.md`](Bridge/README.md)，配置结构详见 [`docs/PROFILE_FORMAT.md`](docs/PROFILE_FORMAT.md)。
-- **命令行工具 `ipa-patcher-cli`**：支持 `--bundle-id`、`--display-name`、`--custom-icon`、`--custom-icon-badge`、`--ipad-multitasking`、`--sideloadly-compatibility` 等参数。
+- **命令行工具 `ipa-patcher-cli`**：支持 `--bundle-id`、`--display-name`、`--custom-icon`、`--custom-icon-badge`、`--pure-channel-only`、`--ipad-multitasking`、`--sideloadly-compatibility` 等参数。
 
 ```bash
 # 运行核心库测试（Zip64Kit + IPAPatcherCore，无需 payload.zip 即可全量通过）

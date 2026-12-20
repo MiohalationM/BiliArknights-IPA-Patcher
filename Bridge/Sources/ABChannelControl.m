@@ -154,11 +154,11 @@ BOOL ABCanSwitchChannelNow(void) {
 }
 
 BOOL ABCanSummonConsoleNow(void) {
-    return ABCanSummonConsole(ABLoginBusy(), ABEnteringServer);
+    return ABCanSummonConsoleWithPureMode(ABInGame, ABLoginBusy(), ABEnteringServer, ABIsPureChannelOnlyMode());
 }
 
 ABOverlayVisualState ABCurrentOverlayVisualState(ABOverlayDisplayMode mode) {
-    return ABResolveOverlayVisualState(mode, ABInGame, ABLoginBusy(), ABEnteringServer);
+    return ABResolveOverlayVisualStateWithPureMode(mode, ABInGame, ABLoginBusy(), ABEnteringServer, ABIsPureChannelOnlyMode());
 }
 
 BOOL ABTriggerQuickAccountSwitch(NSError **error) {

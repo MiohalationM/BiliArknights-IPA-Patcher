@@ -10,6 +10,18 @@ enum AppTheme {
     static let brandNavyStart = Color(red: 0.06, green: 0.14, blue: 0.24)
     static let brandNavyEnd = Color(red: 0.04, green: 0.25, blue: 0.40)
 
+    /// WCAG AA contrast-safe foreground cyan (`>= 5.8:1` on light surfaces, luminous cyan on dark).
+    static func brandForeground(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark ? brandBrightCyan : buttonGradientStart
+    }
+
+    /// WCAG AA contrast-safe foreground teal for Pure Channel-Only mode badges and controls.
+    static func pureForeground(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark
+            ? Color(red: 0.24, green: 0.84, blue: 0.76)
+            : Color(red: 0.06, green: 0.46, blue: 0.43) // #0F766E (>5.4:1 on white)
+    }
+
     static let primaryGradient = LinearGradient(
         colors: [buttonGradientStart, buttonGradientEnd],
         startPoint: .topLeading,
@@ -137,9 +149,25 @@ struct IconBadge: View {
 
 /// Compact capsule badge for status & adaptation mode labels.
 struct StatusPill: View {
+    @Environment(\.colorScheme) private var colorScheme
     let text: String
     let color: Color
     var icon: String? = nil
+
+    private var readableForeground: Color {
+        if color == AppTheme.brandCyan {
+            return AppTheme.brandForeground(for: colorScheme)
+        }
+        if color == .teal {
+            return AppTheme.pureForeground(for: colorScheme)
+        }
+        if color == .indigo {
+            return colorScheme == .dark
+                ? Color(red: 0.60, green: 0.64, blue: 1.0)
+                : Color(red: 0.28, green: 0.27, blue: 0.72)
+        }
+        return color
+    }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -150,10 +178,10 @@ struct StatusPill: View {
             Text(text)
                 .font(.caption2.weight(.semibold))
         }
-        .foregroundStyle(color)
+        .foregroundStyle(readableForeground)
         .padding(.horizontal, 9)
         .padding(.vertical, 4)
-        .background(Capsule().fill(color.opacity(0.14)))
+        .background(Capsule().fill(color.opacity(colorScheme == .dark ? 0.18 : 0.12)))
     }
 }
 
@@ -191,21 +219,32 @@ struct AppPrimaryButtonStyle: ButtonStyle {
 /// Clean secondary / destructive action button with subtle tinted surface and hairline border.
 struct AppSecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.colorScheme) private var colorScheme
     var tint: Color = AppTheme.brandCyan
     var compact: Bool = false
+
+    private var foregroundTint: Color {
+        if tint == AppTheme.brandCyan {
+            return AppTheme.brandForeground(for: colorScheme)
+        }
+        if tint == .teal {
+            return AppTheme.pureForeground(for: colorScheme)
+        }
+        return tint
+    }
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(compact ? .caption.weight(.semibold) : .subheadline.weight(.semibold))
-            .foregroundStyle(isEnabled ? tint : tint.opacity(0.45))
+            .foregroundStyle(isEnabled ? foregroundTint : foregroundTint.opacity(0.45))
             .frame(maxWidth: .infinity)
             .frame(height: compact ? 40 : 46)
             .background(
                 RoundedRectangle(cornerRadius: compact ? 11 : 13, style: .continuous)
-                    .fill(tint.opacity(configuration.isPressed ? 0.18 : 0.10))
+                    .fill(tint.opacity(configuration.isPressed ? 0.18 : (colorScheme == .dark ? 0.14 : 0.09)))
                     .overlay(
                         RoundedRectangle(cornerRadius: compact ? 11 : 13, style: .continuous)
-                            .strokeBorder(tint.opacity(0.22), lineWidth: 0.75)
+                            .strokeBorder(tint.opacity(colorScheme == .dark ? 0.28 : 0.22), lineWidth: 0.75)
                     )
             )
             .scaleEffect(configuration.isPressed ? 0.985 : 1.0)

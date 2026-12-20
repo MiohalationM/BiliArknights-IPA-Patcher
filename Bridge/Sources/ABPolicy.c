@@ -88,6 +88,14 @@ bool ABCanSummonConsole(bool loginBusy, bool enteringServer) {
     return !loginBusy && !enteringServer;
 }
 
+bool ABCanSummonConsoleWithPureMode(bool inGame, bool loginBusy, bool enteringServer,
+                                    bool pureChannelOnly) {
+    if (pureChannelOnly && inGame) {
+        return false;
+    }
+    return ABCanSummonConsole(loginBusy, enteringServer);
+}
+
 ABOverlayVisualState ABResolveOverlayVisualState(ABOverlayDisplayMode mode,
                                                  bool inGame,
                                                  bool loginBusy,
@@ -106,6 +114,20 @@ ABOverlayVisualState ABResolveOverlayVisualState(ABOverlayDisplayMode mode,
         return ABOverlayVisualStateEdgeTab;
     }
     return ABOverlayVisualStateHidden;
+}
+
+ABOverlayVisualState ABResolveOverlayVisualStateWithPureMode(ABOverlayDisplayMode mode,
+                                                             bool inGame,
+                                                             bool loginBusy,
+                                                             bool enteringServer,
+                                                             bool pureChannelOnly) {
+    if (pureChannelOnly) {
+        if (inGame || loginBusy || enteringServer) {
+            return ABOverlayVisualStateHidden;
+        }
+        return ABOverlayVisualStateCapsule;
+    }
+    return ABResolveOverlayVisualState(mode, inGame, loginBusy, enteringServer);
 }
 
 bool ABIsTemporarilyHidden(bool hideForSession,

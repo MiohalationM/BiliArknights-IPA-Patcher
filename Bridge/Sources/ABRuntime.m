@@ -194,10 +194,17 @@ static void EnsureProfileLoaded(void) {
                 ok &= ReadRequiredU64(offsets, @"clearAuthStatusFn", &runtimeProfile.clearAuthStatusFn);
                 ok &= ReadRequiredU64(offsets, @"clearLoginStatusFn", &runtimeProfile.clearLoginStatusFn);
                 ok &= ReadRequiredU64(offsets, @"getCurrentSceneFn", &runtimeProfile.getCurrentSceneFn);
-                runtimeProfile.setTargetFrameRateFn = ReadU64(offsets, @"setTargetFrameRateFn", 0);
-                runtimeProfile.setVSyncCountFn = ReadU64(offsets, @"setVSyncCountFn", 0);
-                runtimeProfile.setAudioVolumeFn = ReadU64(offsets, @"setAudioVolumeFn", 0);
-                runtimeProfile.setAudioPauseFn = ReadU64(offsets, @"setAudioPauseFn", 0);
+                if (ABIsPureChannelOnlyMode()) {
+                    runtimeProfile.setTargetFrameRateFn = 0;
+                    runtimeProfile.setVSyncCountFn = 0;
+                    runtimeProfile.setAudioVolumeFn = 0;
+                    runtimeProfile.setAudioPauseFn = 0;
+                } else {
+                    runtimeProfile.setTargetFrameRateFn = ReadU64(offsets, @"setTargetFrameRateFn", 0);
+                    runtimeProfile.setVSyncCountFn = ReadU64(offsets, @"setVSyncCountFn", 0);
+                    runtimeProfile.setAudioVolumeFn = ReadU64(offsets, @"setAudioVolumeFn", 0);
+                    runtimeProfile.setAudioPauseFn = ReadU64(offsets, @"setAudioPauseFn", 0);
+                }
 
                 id rawFieldOffsets = plist[@"fieldOffsets"];
                 if (rawFieldOffsets != nil) {

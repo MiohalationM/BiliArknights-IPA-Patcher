@@ -32,6 +32,54 @@ struct PackagingPreset: Identifiable, Codable, Hashable, Sendable {
     var customOutputBundleID: String
     var enableIPadMultitasking: Bool
     var sideloadlyCompatibility: Bool
+    var pureChannelOnly: Bool
+
+    init(
+        id: String,
+        name: String,
+        isBuiltIn: Bool,
+        iconMode: PatchIconMode,
+        customIconFileName: String?,
+        customIconSourceFileName: String?,
+        overlayBiliBadgeOnCustomIcon: Bool,
+        customDisplayName: String,
+        outputBundleIDMode: OutputBundleIDMode,
+        customOutputBundleID: String,
+        enableIPadMultitasking: Bool,
+        sideloadlyCompatibility: Bool,
+        pureChannelOnly: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.isBuiltIn = isBuiltIn
+        self.iconMode = iconMode
+        self.customIconFileName = customIconFileName
+        self.customIconSourceFileName = customIconSourceFileName
+        self.overlayBiliBadgeOnCustomIcon = overlayBiliBadgeOnCustomIcon
+        self.customDisplayName = customDisplayName
+        self.outputBundleIDMode = outputBundleIDMode
+        self.customOutputBundleID = customOutputBundleID
+        self.enableIPadMultitasking = enableIPadMultitasking
+        self.sideloadlyCompatibility = sideloadlyCompatibility
+        self.pureChannelOnly = pureChannelOnly
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(String.self, forKey: .id)
+        self.name = try c.decode(String.self, forKey: .name)
+        self.isBuiltIn = try c.decode(Bool.self, forKey: .isBuiltIn)
+        self.iconMode = try c.decode(PatchIconMode.self, forKey: .iconMode)
+        self.customIconFileName = try c.decodeIfPresent(String.self, forKey: .customIconFileName)
+        self.customIconSourceFileName = try c.decodeIfPresent(String.self, forKey: .customIconSourceFileName)
+        self.overlayBiliBadgeOnCustomIcon = try c.decodeIfPresent(Bool.self, forKey: .overlayBiliBadgeOnCustomIcon) ?? false
+        self.customDisplayName = try c.decode(String.self, forKey: .customDisplayName)
+        self.outputBundleIDMode = try c.decode(OutputBundleIDMode.self, forKey: .outputBundleIDMode)
+        self.customOutputBundleID = try c.decode(String.self, forKey: .customOutputBundleID)
+        self.enableIPadMultitasking = try c.decodeIfPresent(Bool.self, forKey: .enableIPadMultitasking) ?? false
+        self.sideloadlyCompatibility = try c.decodeIfPresent(Bool.self, forKey: .sideloadlyCompatibility) ?? false
+        self.pureChannelOnly = try c.decodeIfPresent(Bool.self, forKey: .pureChannelOnly) ?? false
+    }
 
     var trimmedCustomBundleID: String {
         customOutputBundleID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -60,6 +108,39 @@ struct PackagingPreset: Identifiable, Codable, Hashable, Sendable {
 
     var effectiveDisplayNamePreview: String {
         normalizedDisplayName ?? "明日方舟"
+    }
+
+    /// Short one-line summary of appearance & compatibility settings for the collapsed disclosure row.
+    var customizationSummaryText: String {
+        var parts: [String] = []
+        switch iconMode {
+        case .biliBadge: parts.append("B服图标")
+        case .original: parts.append("原版图标")
+        case .customImage: parts.append("自定义图标")
+        }
+        if let name = normalizedDisplayName {
+            parts.append("桌面「\(name)」")
+        }
+        switch outputBundleIDMode {
+        case .original: parts.append("原包名")
+        case .coexist: parts.append("双开共存")
+        case .custom: parts.append("自定义包名")
+        }
+        if enableIPadMultitasking {
+            parts.append("iPad分屏")
+        }
+        if sideloadlyCompatibility {
+            parts.append("Sideloadly")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var isModifiedFromBuiltInDefault: Bool {
+        guard isBuiltIn,
+              let baseline = Self.defaultBuiltInPresets().first(where: { $0.id == id }) else {
+            return false
+        }
+        return self != baseline
     }
 
     /// Returns the 2 invariant built-in presets (`builtin.overwrite` always `.original`, `builtin.coexist` always `.coexist`).
@@ -208,6 +289,20 @@ final class PackagingPresetStore: ObservableObject {
         mutate(&copy)
         presets[idx] = copy
         persist()
+    }
+
+    func resetBuiltInPresetToDefault(id: String) {
+        guard let idx = presets.firstIndex(where: { $0.id == id }),
+              presets[idx].isBuiltIn,
+              let baseline = PackagingPreset.defaultBuiltInPresets().first(where: { $0.id == id }) else {
+            return
+        }
+        let oldIcon = presets[idx].customIconFileName
+        let oldSource = presets[idx].customIconSourceFileName
+        presets[idx] = baseline
+        persist()
+        if let oldIcon { removeIconFileIfUnreferenced(oldIcon) }
+        if let oldSource { removeIconFileIfUnreferenced(oldSource) }
     }
 
     @discardableResult
@@ -429,7 +524,8 @@ final class PackagingPresetStore: ObservableObject {
             customDisplayName: preset.normalizedDisplayName,
             customIconImageData: customIconBytes,
             overlayBiliBadgeOnCustomIcon: preset.overlayBiliBadgeOnCustomIcon,
-            enableIPadMultitasking: preset.enableIPadMultitasking
+            enableIPadMultitasking: preset.enableIPadMultitasking,
+            pureChannelOnly: preset.pureChannelOnly
         )
     }
 

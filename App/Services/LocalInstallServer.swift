@@ -28,9 +28,9 @@ enum DirectInstallerTarget: String, CaseIterable, Identifiable, Sendable {
     var actionTitle: String {
         switch self {
         case .trollStore:
-            return "发送到 TrollStore（需已开启 URL Scheme）"
+            return "发送到 TrollStore"
         case .sideStore, .altStore:
-            return "直接发送到 \(displayName)"
+            return "发送到 \(displayName)"
         }
     }
 

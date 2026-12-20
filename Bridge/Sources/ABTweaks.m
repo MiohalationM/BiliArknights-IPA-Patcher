@@ -1222,7 +1222,7 @@ static void ABHookRootVCClassIfNeeded(Class cls) {
     }
     BOOL proMotionKeyOK = [[NSBundle.mainBundle objectForInfoDictionaryKey:@"CADisableMinimumFrameDurationOnPhone"] boolValue];
     BOOL afkReduce = [ABProfileStore sharedStore].afkReduceFPS;
-    return [NSString stringWithFormat:@"Bridge: r13 | 屏幕上限: %ldHz | 高刷键: %@ | 目标: %@ | 温控: %@\n黑屏降帧: %@ | 追踪DL: %lu | 帧率源: %@ | IL2CPP: FPS=%@ / 静音=%@",
+    return [NSString stringWithFormat:@"Bridge: r14 | 屏幕上限: %ldHz | 高刷键: %@ | 目标: %@ | 温控: %@\n黑屏降帧: %@ | 追踪DL: %lu | 帧率源: %@ | IL2CPP: FPS=%@ / 静音=%@",
             (long)self.deviceMaxFPS,
             proMotionKeyOK ? @"已启用" : @"缺失",
             fpsDesc,

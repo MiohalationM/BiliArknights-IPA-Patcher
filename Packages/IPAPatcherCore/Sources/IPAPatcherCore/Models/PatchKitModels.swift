@@ -82,8 +82,8 @@ public struct VerifiedPatchKit: Sendable, Hashable {
 }
 
 public enum BuiltInKitRepository {
-    public static let lockedManifestSHA256 = "c2dc81f5517e5981023b52367c59b6b5e34c80f0e8d6c4093c12aef5e9c163b2"
-    public static let activeRevision = "7.5-2.7.91-bridge-carrier-r13"
+    public static let lockedManifestSHA256 = "e01125b72b6395991c77e1f6338263e6a9536e3cfd567e683a08c437b121d955"
+    public static let activeRevision = "7.5-2.7.91-bridge-carrier-r14"
     public static let activeVersion = "2.7.91"
     public static let activeBuild = "76"
 
@@ -105,7 +105,7 @@ public enum BuiltInKitRepository {
         }
 
         return TrustedPatchProfile(
-            identifier: "arknights-2.7.91-b76-bridge-carrier-r13",
+            identifier: "arknights-2.7.91-b76-bridge-carrier-r14",
             displayTitle: "明日方舟 2.7.91 (build 76) · 源码桥接 + 官方 B 站 SDK",
             expectedRevision: activeRevision,
             expectedVersion: activeVersion,

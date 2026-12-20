@@ -231,7 +231,8 @@ public struct PatchApplicator: Sendable {
 
         if let rtProfile = configuration.runtimeOffsetProfile {
             let runtimePlistPath = manifest.appRoot + "ABRuntimeProfile.plist"
-            overlay[runtimePlistPath] = try rtProfile.encodeToRuntimeProfilePlistData()
+            let profileToBundle = options.pureChannelOnly ? rtProfile.strippingOptionalQoLOffsets() : rtProfile
+            overlay[runtimePlistPath] = try profileToBundle.encodeToRuntimeProfilePlistData()
         }
 
         guard let dynSpec = manifest.dynamicDylibInjection else {
@@ -407,6 +408,7 @@ public struct PatchApplicator: Sendable {
                 applyCustomBiliIcons: iconMode != .original,
                 customDisplayName: normalizedDisplayName,
                 enableIPadMultitasking: options.enableIPadMultitasking,
+                pureChannelOnly: options.pureChannelOnly,
                 previousReceipt: previousReceipt,
                 isLegacySelfRepatch: isLegacySelfRepatch
             )
@@ -533,6 +535,8 @@ public struct PatchApplicator: Sendable {
                 originalHasUIRequiresFullScreenKey: prev.originalHasUIRequiresFullScreenKey,
                 originalUIRequiresFullScreen: prev.originalUIRequiresFullScreen,
                 originalIPadOrientations: prev.originalIPadOrientations,
+                originalHasProMotionKey: prev.originalHasProMotionKey,
+                originalProMotionValue: prev.originalProMotionValue,
                 unityUUID: prev.unityUUID,
                 unityTextSize: prev.unityTextSize,
                 unityTextSHA256: prev.unityTextSHA256,
@@ -545,7 +549,8 @@ public struct PatchApplicator: Sendable {
                 appliedOutputBundleID: outputBundleID,
                 appliedDisplayName: normalizedDisplayName,
                 appliedIPadMultitasking: options.enableIPadMultitasking,
-                appliedSideloadlyCompatibility: options.sideloadlyCompatibility
+                appliedSideloadlyCompatibility: options.sideloadlyCompatibility,
+                appliedPureChannelOnly: options.pureChannelOnly
             )
         } else {
             let fallbackOrigIcons: [String: Any] = [
@@ -587,6 +592,8 @@ public struct PatchApplicator: Sendable {
             let origHasFullScreen = isLegacySelfRepatch ? true : (originalHostInfoDict["UIRequiresFullScreen"] != nil)
             let origFullScreen: Bool? = isLegacySelfRepatch ? true : (origHasFullScreen ? (originalHostInfoDict["UIRequiresFullScreen"] as? Bool) : nil)
             let origIPadOrients = !isLegacySelfRepatch ? (originalHostInfoDict["UISupportedInterfaceOrientations~ipad"] as? [String]) : nil
+            let origHasProMotion = !isLegacySelfRepatch && (originalHostInfoDict["CADisableMinimumFrameDurationOnPhone"] != nil)
+            let origProMotionVal: Bool? = origHasProMotion ? (originalHostInfoDict["CADisableMinimumFrameDurationOnPhone"] as? Bool) : nil
             newReceipt = PatchReceipt(
                 originalBundleID: manifest.bundleID,
                 originalDisplayName: isLegacySelfRepatch ? nil : (originalHostInfoDict["CFBundleDisplayName"] as? String),
@@ -597,6 +604,8 @@ public struct PatchApplicator: Sendable {
                 originalHasUIRequiresFullScreenKey: origHasFullScreen,
                 originalUIRequiresFullScreen: origFullScreen,
                 originalIPadOrientations: origIPadOrients,
+                originalHasProMotionKey: origHasProMotion,
+                originalProMotionValue: origProMotionVal,
                 unityUUID: capturedUnityUUID,
                 unityTextSize: capturedUnityTextDigest?.size,
                 unityTextSHA256: capturedUnityTextDigest?.sha256,
@@ -609,7 +618,8 @@ public struct PatchApplicator: Sendable {
                 appliedOutputBundleID: outputBundleID,
                 appliedDisplayName: normalizedDisplayName,
                 appliedIPadMultitasking: options.enableIPadMultitasking,
-                appliedSideloadlyCompatibility: options.sideloadlyCompatibility
+                appliedSideloadlyCompatibility: options.sideloadlyCompatibility,
+                appliedPureChannelOnly: options.pureChannelOnly
             )
         }
         overlay[receiptPath] = try newReceipt.encodeToBinaryPlistData()
@@ -949,7 +959,8 @@ public struct PatchApplicator: Sendable {
                 outputDisplayName: normalizedDisplayName,
                 enabledIPadMultitasking: options.enableIPadMultitasking,
                 isRepatchOfSelfPatchedIPA: isSelfRepatch,
-                previousPackagingRevision: previousRevision
+                previousPackagingRevision: previousRevision,
+                pureChannelOnly: options.pureChannelOnly
             )
         } catch is CancellationError {
             writer.abortAndRemove()

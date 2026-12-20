@@ -7,6 +7,7 @@ struct ContentView: View {
     private static let githubLatestReleaseURL = URL(string: "https://api.github.com/repos/MiohalationM/BiliArknights-IPA-Patcher/releases/latest")!
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("githubLastUpdateCheck") private var lastUpdateCheck = 0.0
     @AppStorage("githubLatestReleaseTag") private var latestReleaseTag = ""
     @StateObject private var viewModel = PatchPipelineViewModel()
@@ -47,6 +48,8 @@ struct ContentView: View {
                             builtInKitError: viewModel.builtInKitCheckError,
                             isCheckingKit: viewModel.isCheckingBuiltInKit,
                             canStartPatch: viewModel.canStartPatch,
+                            activePresetName: viewModel.presetStore.activePreset.name,
+                            isPureChannelOnly: viewModel.presetStore.activePreset.pureChannelOnly,
                             onSelectIPA: { viewModel.openFileImporter() }
                         )
 
@@ -170,7 +173,7 @@ struct ContentView: View {
                             Text("指南")
                                 .font(.subheadline.weight(.medium))
                         }
-                        .foregroundStyle(AppTheme.brandCyan)
+                        .foregroundStyle(AppTheme.brandForeground(for: colorScheme))
                     }
                     .accessibilityLabel("使用指南")
                 }
@@ -253,11 +256,11 @@ struct ContentView: View {
     }
 
     private var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.1"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "2.0.2"
     }
 
     private var appVersionSummary: String {
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "22"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "24"
         return "\(appVersion) (Build \(build))"
     }
 

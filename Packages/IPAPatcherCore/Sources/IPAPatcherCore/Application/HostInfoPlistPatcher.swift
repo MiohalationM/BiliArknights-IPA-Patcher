@@ -111,6 +111,7 @@ public enum HostInfoPlistPatcher {
         applyCustomBiliIcons: Bool = true,
         customDisplayName: String? = nil,
         enableIPadMultitasking: Bool = false,
+        pureChannelOnly: Bool = false,
         previousReceipt: PatchReceipt? = nil,
         isLegacySelfRepatch: Bool = false
     ) throws -> Data {
@@ -158,9 +159,24 @@ public enum HostInfoPlistPatcher {
             dict["CFBundleName"] = "明日方舟"
         }
 
-        // 1b. Always unlock ProMotion high frame rate capability on iPhone so runtime FPS toggling
-        // (60 / 90 / 120Hz) in the floating console works without re-signing.
-        dict["CADisableMinimumFrameDurationOnPhone"] = true
+        // 1b. Pure Channel-Only vs. Enhanced Mode:
+        // - Enhanced mode unlocks ProMotion (`CADisableMinimumFrameDurationOnPhone = true`) for in-game FPS switching.
+        // - Pure mode sets `ABPureChannelOnly = true` and preserves/restores original host ProMotion plist state.
+        if pureChannelOnly {
+            dict["ABPureChannelOnly"] = true
+            if let previousReceipt {
+                if previousReceipt.originalHasProMotionKey == true {
+                    dict["CADisableMinimumFrameDurationOnPhone"] = previousReceipt.originalProMotionValue ?? true
+                } else {
+                    dict.removeValue(forKey: "CADisableMinimumFrameDurationOnPhone")
+                }
+            } else if isLegacySelfRepatch {
+                dict.removeValue(forKey: "CADisableMinimumFrameDurationOnPhone")
+            }
+        } else {
+            dict.removeValue(forKey: "ABPureChannelOnly")
+            dict["CADisableMinimumFrameDurationOnPhone"] = true
+        }
 
         // 1c. Optional iPad Split View, Slide Over & Stage Manager multitasking unlock.
         // iPadOS requires both UIRequiresFullScreen = false and all 4 orientations in

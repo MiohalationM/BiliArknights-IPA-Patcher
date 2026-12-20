@@ -6,17 +6,19 @@ struct HeroActionCard: View {
     let builtInKitError: String?
     let isCheckingKit: Bool
     let canStartPatch: Bool
+    let activePresetName: String
+    let isPureChannelOnly: Bool
     let onSelectIPA: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             // Brand header
             HStack(alignment: .center, spacing: 14) {
-                RhodesEmblemIcon(size: 54)
+                RhodesEmblemIcon(size: 52)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text("Arknights+ 增强补丁")
                         .font(.title3.weight(.bold))
                         .foregroundStyle(.primary)
@@ -40,7 +42,7 @@ struct HeroActionCard: View {
                     Circle()
                         .fill(Color.green)
                         .frame(width: 7, height: 7)
-                    Text("补丁就绪 · 支持原版砸壳包或本工具修补包二次更新")
+                    Text("补丁就绪 · 支持原版砸壳包或已修补包无损二次更新")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -57,7 +59,7 @@ struct HeroActionCard: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
+            .padding(.vertical, 8)
             .background(
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
                     .fill(
@@ -67,49 +69,36 @@ struct HeroActionCard: View {
                     )
             )
 
-            // Primary CTA
-            Button(action: onSelectIPA) {
-                HStack(spacing: 8) {
-                    Image(systemName: "doc.badge.plus")
-                        .font(.body.weight(.semibold))
-                    Text("选择砸壳 IPA")
+            // Primary CTA + active preset/mode context confirmation
+            VStack(spacing: 10) {
+                Button(action: onSelectIPA) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "doc.badge.plus")
+                            .font(.body.weight(.semibold))
+                        Text("选择砸壳 IPA")
+                    }
                 }
-            }
-            .buttonStyle(AppPrimaryButtonStyle())
-            .disabled(builtInKitError != nil || !canStartPatch)
+                .buttonStyle(AppPrimaryButtonStyle())
+                .disabled(builtInKitError != nil || !canStartPatch)
 
-            // 3-step beginner journey indicator
-            HStack(spacing: 4) {
-                stepChip(number: "1", title: "选砸壳包")
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.quaternary)
-                stepChip(number: "2", title: "打增强补丁")
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.quaternary)
-                stepChip(number: "3", title: "导出安装")
+                HStack(spacing: 6) {
+                    Text("当前生效")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                    Text(activePresetName)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    StatusPill(
+                        text: isPureChannelOnly ? "纯净切服" : "完整增强",
+                        color: isPureChannelOnly ? .teal : AppTheme.brandCyan
+                    )
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 2)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 2)
         }
-        .padding(20)
+        .padding(18)
         .appCard(cornerRadius: 22)
-    }
-
-    private func stepChip(number: String, title: String) -> some View {
-        HStack(spacing: 5) {
-            Text(number)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(AppTheme.brandCyan)
-                .frame(width: 18, height: 18)
-                .background(Circle().fill(AppTheme.brandCyan.opacity(0.14)))
-            Text(title)
-                .font(.caption2.weight(.medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.85)
-        }
-        .frame(maxWidth: .infinity)
     }
 }

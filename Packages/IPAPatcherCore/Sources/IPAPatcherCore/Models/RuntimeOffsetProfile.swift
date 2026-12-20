@@ -85,6 +85,29 @@ public struct IL2CPPOffsetSet: Sendable, Hashable, Codable {
         self.setAudioPauseFn = setAudioPauseFn
     }
 
+    public func strippingOptionalQoLOffsets() -> IL2CPPOffsetSet {
+        IL2CPPOffsetSet(
+            sdkInterfaceClassSlot: sdkInterfaceClassSlot,
+            sdkExternalToolsClassSlot: sdkExternalToolsClassSlot,
+            sdkMetaClassSlot: sdkMetaClassSlot,
+            networkerTypeSlot: networkerTypeSlot,
+            networkerExpectedClass: networkerExpectedClass,
+            gameFlowClassSlot: gameFlowClassSlot,
+            getNetworkConfigFn: getNetworkConfigFn,
+            overrideNetworkOptionsFn: overrideNetworkOptionsFn,
+            createStringFn: createStringFn,
+            internalSDKMetaFn: internalSDKMetaFn,
+            sdkMetaCtorFn: sdkMetaCtorFn,
+            clearAuthStatusFn: clearAuthStatusFn,
+            clearLoginStatusFn: clearLoginStatusFn,
+            getCurrentSceneFn: getCurrentSceneFn,
+            setTargetFrameRateFn: 0,
+            setVSyncCountFn: 0,
+            setAudioVolumeFn: 0,
+            setAudioPauseFn: 0
+        )
+    }
+
     enum CodingKeys: String, CodingKey {
         case sdkInterfaceClassSlot
         case sdkExternalToolsClassSlot
@@ -892,6 +915,25 @@ public struct RuntimeOffsetProfile: Sendable, Hashable, Codable, Identifiable {
         return actualUUID.lowercased() == unityUUID.lowercased()
     }
 
+    public func strippingOptionalQoLOffsets() -> RuntimeOffsetProfile {
+        RuntimeOffsetProfile(
+            schema: schema,
+            id: id,
+            name: name,
+            revision: revision,
+            bundleID: bundleID,
+            version: version,
+            build: build,
+            unityUUID: unityUUID,
+            unityTextSize: unityTextSize,
+            unityTextSHA256: unityTextSHA256,
+            il2cppOffsets: il2cppOffsets.strippingOptionalQoLOffsets(),
+            fieldOffsets: fieldOffsets,
+            notes: notes,
+            importedAt: importedAt
+        )
+    }
+
     public func withImportedTimestamp(_ date: Date) -> RuntimeOffsetProfile {
         RuntimeOffsetProfile(
             schema: schema,
@@ -1028,6 +1070,11 @@ public struct PatchOptions: Sendable, Hashable, Codable {
     /// Adds a metadata field to work around Sideloadly's binary plist reference-width bug.
     public var sideloadlyCompatibility: Bool
 
+    /// When `true`, enables Pure Channel-Only mode: keeps only pre-login official/Bilibili channel switching
+    /// and skips all in-game enhancement swizzles (FPS, Metal, audio, Home Indicator, AFK mask, in-game HUD)
+    /// as well as `CADisableMinimumFrameDurationOnPhone` and optional Unity QoL offsets.
+    public var pureChannelOnly: Bool
+
     public static let coexistenceBundleID = "com.hypergryph.arknights.bili"
 
     public var effectiveIconMode: PatchIconMode {
@@ -1077,7 +1124,8 @@ public struct PatchOptions: Sendable, Hashable, Codable {
         customDisplayName: String? = nil,
         customIconImageData: Data? = nil,
         overlayBiliBadgeOnCustomIcon: Bool = false,
-        enableIPadMultitasking: Bool = false
+        enableIPadMultitasking: Bool = false,
+        pureChannelOnly: Bool = false
     ) {
         self.applyCustomBiliIcons = applyCustomBiliIcons
         self.enableAutoAdaptation = enableAutoAdaptation
@@ -1087,6 +1135,7 @@ public struct PatchOptions: Sendable, Hashable, Codable {
         self.customIconImageData = customIconImageData
         self.overlayBiliBadgeOnCustomIcon = overlayBiliBadgeOnCustomIcon
         self.enableIPadMultitasking = enableIPadMultitasking
+        self.pureChannelOnly = pureChannelOnly
     }
 
     public init(from decoder: Decoder) throws {
@@ -1099,7 +1148,8 @@ public struct PatchOptions: Sendable, Hashable, Codable {
             customDisplayName: try container.decodeIfPresent(String.self, forKey: .customDisplayName),
             customIconImageData: try container.decodeIfPresent(Data.self, forKey: .customIconImageData),
             overlayBiliBadgeOnCustomIcon: try container.decodeIfPresent(Bool.self, forKey: .overlayBiliBadgeOnCustomIcon) ?? false,
-            enableIPadMultitasking: try container.decodeIfPresent(Bool.self, forKey: .enableIPadMultitasking) ?? false
+            enableIPadMultitasking: try container.decodeIfPresent(Bool.self, forKey: .enableIPadMultitasking) ?? false,
+            pureChannelOnly: try container.decodeIfPresent(Bool.self, forKey: .pureChannelOnly) ?? false
         )
     }
 }

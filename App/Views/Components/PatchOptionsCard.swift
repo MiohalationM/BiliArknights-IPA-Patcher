@@ -14,6 +14,7 @@ struct PatchOptionsCard: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var isCustomizationExpanded = false
     @State private var isShowingCreatePresetAlert = false
     @State private var isShowingRenamePresetAlert = false
     @State private var presetNameDraft = ""
@@ -30,6 +31,25 @@ struct PatchOptionsCard: View {
         customIconImage != nil
     }
 
+    private var hasCustomizationValidationIssue: Bool {
+        !preset.isBundleIDValid
+            || !preset.isDisplayNameValid
+            || (preset.iconMode == .customImage && !hasCustomIcon)
+            || customIconErrorNotice != nil
+    }
+
+    private var effectiveCustomizationExpanded: Bool {
+        isCustomizationExpanded || hasCustomizationValidationIssue
+    }
+
+    private var brandTint: Color {
+        AppTheme.brandForeground(for: colorScheme)
+    }
+
+    private var pureTint: Color {
+        AppTheme.pureForeground(for: colorScheme)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header + Preset Strip
@@ -40,13 +60,13 @@ struct PatchOptionsCard: View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     if !preset.isBuiltIn {
-                        HStack(spacing: 10) {
+                        HStack(spacing: 12) {
                             Button("重命名") {
                                 presetNameDraft = preset.name
                                 isShowingRenamePresetAlert = true
                             }
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(AppTheme.brandCyan)
+                            .foregroundStyle(brandTint)
 
                             Button("删除") {
                                 withAnimation(.easeInOut(duration: 0.18)) {
@@ -56,6 +76,14 @@ struct PatchOptionsCard: View {
                             .font(.caption.weight(.medium))
                             .foregroundStyle(.red)
                         }
+                    } else if preset.isModifiedFromBuiltInDefault {
+                        Button("还原默认") {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                presetStore.resetBuiltInPresetToDefault(id: preset.id)
+                            }
+                        }
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(brandTint)
                     }
                 }
 
@@ -71,12 +99,12 @@ struct PatchOptionsCard: View {
                                 HStack(spacing: 5) {
                                     if isActive {
                                         Circle()
-                                            .fill(AppTheme.brandCyan)
+                                            .fill(brandTint)
                                             .frame(width: 6, height: 6)
                                     }
                                     Text(item.name)
                                         .font(.caption.weight(isActive ? .semibold : .medium))
-                                        .foregroundStyle(isActive ? AppTheme.brandCyan : .primary)
+                                        .foregroundStyle(isActive ? brandTint : .primary)
                                 }
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 7)
@@ -84,13 +112,13 @@ struct PatchOptionsCard: View {
                                     Capsule()
                                         .fill(
                                             isActive
-                                                ? AppTheme.brandCyan.opacity(colorScheme == .dark ? 0.20 : 0.12)
+                                                ? AppTheme.brandCyan.opacity(colorScheme == .dark ? 0.20 : 0.11)
                                                 : Color(.tertiarySystemFill).opacity(0.8)
                                         )
                                         .overlay(
                                             Capsule()
                                                 .strokeBorder(
-                                                    isActive ? AppTheme.brandCyan.opacity(0.60) : Color.clear,
+                                                    isActive ? brandTint.opacity(0.55) : Color.clear,
                                                     lineWidth: 1.1
                                                 )
                                         )
@@ -105,15 +133,15 @@ struct PatchOptionsCard: View {
                         } label: {
                             Label("新建", systemImage: "plus")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(AppTheme.brandCyan)
+                                .foregroundStyle(brandTint)
                                 .padding(.horizontal, 11)
                                 .padding(.vertical, 7)
                                 .background(
                                     Capsule()
-                                        .fill(AppTheme.brandCyan.opacity(0.10))
+                                        .fill(AppTheme.brandCyan.opacity(colorScheme == .dark ? 0.14 : 0.08))
                                         .overlay(
                                             Capsule()
-                                                .strokeBorder(AppTheme.brandCyan.opacity(0.30), lineWidth: 1)
+                                                .strokeBorder(brandTint.opacity(0.32), lineWidth: 1)
                                         )
                                 )
                         }
@@ -131,68 +159,93 @@ struct PatchOptionsCard: View {
                 .padding(.horizontal, 18)
                 .padding(.bottom, 14)
 
-            Divider().padding(.horizontal, 18)
-
-            // Group 1: Appearance & Coexistence
-            VStack(alignment: .leading, spacing: 14) {
-                iconSelectorSection
-                displayNameSection
-                bundleIDSection
-            }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            // Primary Runtime Mode Switcher (Full Enhanced vs Pure Channel-Only)
+            runtimeModeSection
+                .padding(.horizontal, 18)
+                .padding(.bottom, 14)
 
             Divider().padding(.horizontal, 18)
 
-            // Group 2: System Enhancements & Compatibility
-            VStack(alignment: .leading, spacing: 14) {
-                Toggle(isOn: binding(\.enableIPadMultitasking)) {
-                    HStack(alignment: .top, spacing: 10) {
-                        IconBadge(systemName: "rectangle.split.2x1", color: AppTheme.brandCyan, size: 30)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("解锁 iPad 分屏与台前调度")
+            // Progressive Disclosure: Appearance & Advanced Compatibility
+            Button {
+                withAnimation(.easeInOut(duration: 0.22)) {
+                    isCustomizationExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 11) {
+                    IconBadge(systemName: "slider.horizontal.3", color: AppTheme.brandCyan, size: 30)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text("外观与进阶定制")
                                 .font(.subheadline.weight(.semibold))
-                            Text("允许 iPad 多任务分屏或自由缩放窗口，边看攻略边抄作业。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                                .foregroundStyle(.primary)
+                            if hasCustomizationValidationIssue {
+                                StatusPill(text: "待完善", color: .orange)
+                            }
                         }
+                        Text(preset.customizationSummaryText)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
                     }
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(effectiveCustomizationExpanded ? 180 : 0))
                 }
-
-                Toggle(isOn: binding(\.sideloadlyCompatibility)) {
-                    HStack(alignment: .top, spacing: 10) {
-                        IconBadge(systemName: "wrench.and.screwdriver", color: AppTheme.brandCyan, size: 30)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Sideloadly 兼容")
-                                .font(.subheadline.weight(.semibold))
-                            Text("使用 Sideloadly 签名若遇到安装失败或闪退可开启。")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-
-                HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "sparkles")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.brandCyan)
-                        .padding(.top, 2)
-                    Text("已默认开启 ProMotion 高刷支持。帧率、后台混音、独立静音与黑屏挂机均可在游戏内悬浮控制台随时免重签调节。")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(10)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(AppTheme.brandCyan.opacity(colorScheme == .dark ? 0.12 : 0.07))
-                )
+                .padding(.horizontal, 18)
+                .padding(.vertical, 13)
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 18)
-            .padding(.vertical, 14)
+            .buttonStyle(.plain)
+
+            if effectiveCustomizationExpanded {
+                Divider().padding(.horizontal, 18)
+
+                VStack(alignment: .leading, spacing: 14) {
+                    iconSelectorSection
+                    displayNameSection
+                    bundleIDSection
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+
+                Divider().padding(.horizontal, 18)
+
+                VStack(alignment: .leading, spacing: 14) {
+                    Toggle(isOn: binding(\.enableIPadMultitasking)) {
+                        HStack(alignment: .top, spacing: 10) {
+                            IconBadge(systemName: "rectangle.split.2x1", color: AppTheme.brandCyan, size: 30)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("解锁 iPad 分屏与台前调度")
+                                    .font(.subheadline.weight(.semibold))
+                                Text("允许 iPad 多任务分屏或自由缩放窗口，边看攻略边抄作业。")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+
+                    Toggle(isOn: binding(\.sideloadlyCompatibility)) {
+                        HStack(alignment: .top, spacing: 10) {
+                            IconBadge(systemName: "wrench.and.screwdriver", color: AppTheme.brandCyan, size: 30)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Sideloadly 兼容")
+                                    .font(.subheadline.weight(.semibold))
+                                Text("使用 Sideloadly 签名若遇到安装失败或闪退可开启。")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+            }
         }
         .appCard(cornerRadius: 20)
         .onChange(of: selectedPhotoItem) { newItem in
@@ -218,6 +271,99 @@ struct PatchOptionsCard: View {
         }
     }
 
+    // MARK: - Runtime Mode Selector (Full Enhanced vs. Pure Channel-Only)
+
+    private var runtimeModeSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("运行模式")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+
+            HStack(spacing: 8) {
+                runtimeModeChip(
+                    title: "完整增强",
+                    subtitle: "高刷 · 30Hz黑屏 · 控制台",
+                    icon: "sparkles",
+                    isPure: false
+                )
+                runtimeModeChip(
+                    title: "纯净切服",
+                    subtitle: "仅登录页切服 · 零增强钩子",
+                    icon: "shield.lefthalf.filled",
+                    isPure: true
+                )
+            }
+
+            Text(
+                preset.pureChannelOnly
+                    ? "进入游戏后彻底隐身，不写入高刷键或挂载渲染/音频钩子；随时可导回无损切回增强模式。"
+                    : "默认解锁 ProMotion 高刷，局内侧边纯白微条可随时调 120Hz、混音、静音与黑屏 30Hz 挂机。"
+            )
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 2)
+        }
+    }
+
+    private func runtimeModeChip(
+        title: String,
+        subtitle: String,
+        icon: String,
+        isPure: Bool
+    ) -> some View {
+        let isSelected = (preset.pureChannelOnly == isPure)
+        let activeBase: Color = isPure ? .teal : AppTheme.brandCyan
+        let activeFg: Color = isPure ? pureTint : brandTint
+
+        return Button {
+            withAnimation(.easeInOut(duration: 0.16)) {
+                presetStore.updateActivePreset { $0.pureChannelOnly = isPure }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 5) {
+                    Image(systemName: icon)
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(isSelected ? activeFg : .secondary)
+                    Text(title)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isSelected ? activeFg : .primary)
+                    Spacer(minLength: 0)
+                    if isSelected {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.system(size: 12.5, weight: .semibold))
+                            .foregroundStyle(activeFg)
+                    }
+                }
+                Text(subtitle)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.84)
+            }
+            .padding(.horizontal, 11)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(
+                        isSelected
+                            ? activeBase.opacity(colorScheme == .dark ? 0.18 : 0.10)
+                            : Color(.tertiarySystemFill).opacity(0.65)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(
+                                isSelected ? activeFg.opacity(0.55) : Color.clear,
+                                lineWidth: 1.2
+                            )
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
     // MARK: - Home Screen Live Preview
 
     private var homeScreenPreviewBanner: some View {
@@ -237,6 +383,9 @@ struct PatchOptionsCard: View {
                     Text("桌面效果预览")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.primary)
+                    if preset.pureChannelOnly {
+                        StatusPill(text: "纯净切服", color: .teal)
+                    }
                     if preset.enableIPadMultitasking {
                         StatusPill(text: "iPad分屏", color: .indigo)
                     }
@@ -361,7 +510,7 @@ struct PatchOptionsCard: View {
                             onRecropCustomIcon()
                         }
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(AppTheme.brandCyan)
+                        .foregroundStyle(brandTint)
 
                         Button("清除图片") {
                             withAnimation(.easeInOut(duration: 0.16)) {
@@ -450,7 +599,7 @@ struct PatchOptionsCard: View {
             VStack(spacing: 5) {
                 Image(systemName: icon)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(isSelected ? AppTheme.brandCyan : .secondary)
+                    .foregroundStyle(isSelected ? brandTint : .secondary)
                 Text(title)
                     .font(.caption.weight(isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? .primary : .secondary)
@@ -469,7 +618,7 @@ struct PatchOptionsCard: View {
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(
-                                isSelected ? AppTheme.brandCyan.opacity(0.65) : Color.clear,
+                                isSelected ? brandTint.opacity(0.55) : Color.clear,
                                 lineWidth: 1.3
                             )
                     )
@@ -492,7 +641,7 @@ struct PatchOptionsCard: View {
                         presetStore.updateActivePreset { $0.customDisplayName = "" }
                     }
                     .font(.caption)
-                    .foregroundStyle(AppTheme.brandCyan)
+                    .foregroundStyle(brandTint)
                 }
             }
 

@@ -106,7 +106,7 @@ enum CLICommand {
 
             case "patch":
                 guard args.count >= 3 else {
-                    fputs("Usage: ipa-patcher-cli patch <input-ipa> <output-dir> [--bundle-id <id>] [--display-name <name>] [--original-icon | --custom-icon <image-path> [--custom-icon-badge]] [--ipad-multitasking] [--sideloadly-compatibility] [--profile <path>] [--no-auto] [--force]\n", stderr)
+                    fputs("Usage: ipa-patcher-cli patch <input-ipa> <output-dir> [--bundle-id <id>] [--display-name <name>] [--original-icon | --custom-icon <image-path> [--custom-icon-badge]] [--pure-channel-only] [--ipad-multitasking] [--sideloadly-compatibility] [--profile <path>] [--no-auto] [--force]\n", stderr)
                     return 2
                 }
                 let engine = try IPAPatcherEngine.builtInDefault()
@@ -149,6 +149,9 @@ enum CLICommand {
                 }
                 if result.enabledIPadMultitasking {
                     print("iPad Multitasking: enabled")
+                }
+                if result.pureChannelOnly {
+                    print("Mode: pure-channel-only (zero enhancement hooks)")
                 }
                 print("Preserved: \(result.preservedSourceFiles), Modified: \(result.modifiedEntries.count), Added: \(result.addedEntries.count), Removed: \(result.removedEntries.count)")
                 return 0
@@ -193,6 +196,8 @@ enum CLICommand {
                 }
                 idx += 1
                 parsed.options.customDisplayName = flags[idx]
+            } else if f == "--pure-channel-only" {
+                parsed.options.pureChannelOnly = true
             } else if f == "--ipad-multitasking" {
                 parsed.options.enableIPadMultitasking = true
             } else if f == "--sideloadly-compatibility" {
@@ -230,7 +235,7 @@ enum CLICommand {
               ipa-patcher-cli inspect <ipa-path>
               ipa-patcher-cli self-check <ipa-path>
               ipa-patcher-cli match <ipa-path> [--profile <json/plist>] [--no-auto]
-              ipa-patcher-cli patch <input-ipa> <output-dir> [--bundle-id <id>] [--display-name <name>] [--original-icon | --custom-icon <image-path> [--custom-icon-badge]] [--ipad-multitasking] [--sideloadly-compatibility] [--profile <json/plist>] [--no-auto] [--force]
+              ipa-patcher-cli patch <input-ipa> <output-dir> [--bundle-id <id>] [--display-name <name>] [--original-icon | --custom-icon <image-path> [--custom-icon-badge]] [--pure-channel-only] [--ipad-multitasking] [--sideloadly-compatibility] [--profile <json/plist>] [--no-auto] [--force]
             """,
             stderr
         )

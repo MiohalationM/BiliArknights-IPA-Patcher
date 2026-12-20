@@ -134,6 +134,21 @@ static void test_v2_overlay_policy_and_fps(void) {
     assert(ABResolveOverlayVisualState(ABOverlayDisplayModeHidden, false, false, false) == ABOverlayVisualStateHidden);
     assert(ABResolveOverlayVisualState(ABOverlayDisplayModeHidden, true, false, false) == ABOverlayVisualStateHidden);
 
+    // Pure Channel-Only mode: pre-login capsule ALWAYS shown regardless of saved displayMode,
+    // strictly hidden & non-summonable once in-game, login modal busy, or entering server.
+    assert(ABResolveOverlayVisualStateWithPureMode(ABOverlayDisplayModeEdgeDock, false, false, false, true) == ABOverlayVisualStateCapsule);
+    assert(ABResolveOverlayVisualStateWithPureMode(ABOverlayDisplayModeHidden, false, false, false, true) == ABOverlayVisualStateCapsule);
+    assert(ABResolveOverlayVisualStateWithPureMode(ABOverlayDisplayModeEdgeDock, true, false, false, true) == ABOverlayVisualStateHidden);
+    assert(ABResolveOverlayVisualStateWithPureMode(ABOverlayDisplayModeEdgeDock, false, true, false, true) == ABOverlayVisualStateHidden);
+    assert(ABResolveOverlayVisualStateWithPureMode(ABOverlayDisplayModeEdgeDock, false, false, true, true) == ABOverlayVisualStateHidden);
+    assert(ABCanSummonConsoleWithPureMode(false, false, false, true) == true);
+    assert(ABCanSummonConsoleWithPureMode(true, false, false, true) == false);
+    assert(ABCanSummonConsoleWithPureMode(false, true, false, true) == false);
+    assert(ABCanSummonConsoleWithPureMode(false, false, true, true) == false);
+    // Non-pure mode preserves in-game console summon & EdgeDock behavior.
+    assert(ABCanSummonConsoleWithPureMode(true, false, false, false) == true);
+    assert(ABResolveOverlayVisualStateWithPureMode(ABOverlayDisplayModeEdgeDock, true, false, false, false) == ABOverlayVisualStateEdgeTab);
+
     // Effective FPS clamping & thermal fallback.
     assert(ABEffectiveTargetFPS(0, 120, true, 3) == 0);      // game default untouched
     assert(ABEffectiveTargetFPS(120, 120, true, 0) == 120);  // ProMotion nominal

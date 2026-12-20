@@ -109,7 +109,7 @@ static void InstallOpenURLCallback(void) {
     self.attemptedPreparation = YES;
     self.prepared = ABPrepareBLogin(config, &error) && ABEnableBLoginHooks(&error);
     self.note = self.prepared ? nil : (error.localizedDescription ?: @"登录组件正在准备");
-    if (self.prepared) {
+    if (self.prepared && !ABIsPureChannelOnlyMode()) {
         // Re-sync Unity optional QoL hooks once bridge hooks are live.
         [[ABTweaks sharedTweaks] applyPreset:[ABProfileStore sharedStore].activePreset];
     }
@@ -167,6 +167,23 @@ static void InstallOpenURLCallback(void) {
     NSString *ver = info[@"CFBundleShortVersionString"] ?: @"?";
     NSString *bld = info[@"CFBundleVersion"] ?: @"?";
     NSString *rev = info[@"ABPackagingRevision"] ?: @"unknown";
+    if (ABIsPureChannelOnlyMode()) {
+        return [NSString stringWithFormat:
+                @"版本: %@ (build %@)\n"
+                @"补丁修订: %@\n"
+                @"模式: 纯净切服（零增强钩子） | Bridge: r14\n"
+                @"渠道: %@\n"
+                @"状态: %@\n"
+                @"%@\n"
+                @"SDK: %s\n"
+                @"%@",
+                ver, bld, rev,
+                ABUseBili ? @"B服" : @"官服",
+                self.note ?: ABLoginState(),
+                ABChannelStateDiagnostic(),
+                ABSDKLoadDiagnostic(),
+                ABRuntimeRouteStatus()];
+    }
     ABRuntimePreset *preset = [ABProfileStore sharedStore].activePreset;
     return [NSString stringWithFormat:
             @"版本: %@ (build %@)\n"
@@ -212,7 +229,9 @@ static void InstallOpenURLCallback(void) {
     if (self.prepared) {
         ABObserveScene(ABRuntimeScene());
     }
-    [[ABTweaks sharedTweaks] attachToWindow:window];
+    if (!ABIsPureChannelOnlyMode()) {
+        [[ABTweaks sharedTweaks] attachToWindow:window];
+    }
     [self.hud attachToWindow:window];
 }
 @end
@@ -260,19 +279,34 @@ static void LoadSDK(void) {
     ABLoadDiagnostic = errors.count > 0 ? [errors componentsJoinedByString:@"; "] : @"no SDK dylib found next to bridge";
 }
 
+BOOL ABIsPureChannelOnlyMode(void) {
+    static BOOL pureOnly = NO;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        id val = [NSBundle.mainBundle objectForInfoDictionaryKey:@"ABPureChannelOnly"];
+        pureOnly = ([val respondsToSelector:@selector(boolValue)] && [val boolValue]);
+    });
+    return pureOnly;
+}
+
 __attribute__((visibility("default"))) const char *ABSDKLoadDiagnostic(void) {
     return ABLoadDiagnostic.UTF8String ?: "SDK not loaded yet";
 }
 
 __attribute__((constructor)) static void ABInstall(void) {
     @autoreleasepool {
-        // Install pure ObjC swizzles synchronously before main() / didFinishLaunching so Unity's
-        // very first CADisplayLink and CAMetalLayer drawables are always captured.
-        [[ABTweaks sharedTweaks] installHooksOnce];
+        BOOL pureChannelOnly = ABIsPureChannelOnlyMode();
+        if (!pureChannelOnly) {
+            // Install pure ObjC swizzles synchronously before main() / didFinishLaunching so Unity's
+            // very first CADisplayLink and CAMetalLayer drawables are always captured.
+            [[ABTweaks sharedTweaks] installHooksOnce];
+        }
         // Defer dlopen & UI bootstrap onto the main queue after dyld finishes initializers.
         dispatch_async(dispatch_get_main_queue(), ^{
             ABLoadSavedChannelPreference();
-            [[ABTweaks sharedTweaks] installAndApplyInitialPreset];
+            if (!pureChannelOnly) {
+                [[ABTweaks sharedTweaks] installAndApplyInitialPreset];
+            }
             LoadSDK();
             if (!NSClassFromString(@"GSSDK")) {
                 NSLog(@"[ABLoginBridge] SDK load failed: %@", ABLoadDiagnostic);

@@ -57,6 +57,7 @@ BOOL ABSelectLoginChannel(BOOL bili, NSError **error);
 BOOL ABLoginBusy(void);
 __attribute__((visibility("default"))) NSString *ABLoginState(void);
 __attribute__((visibility("default"))) const char *ABSDKLoadDiagnostic(void);
+BOOL ABIsPureChannelOnlyMode(void);
 BOOL ABShouldHideChannelButton(void);
 BOOL ABCanSwitchChannelNow(void);
 BOOL ABCanSummonConsoleNow(void);

@@ -20,6 +20,8 @@ public struct PatchReceipt: Sendable, Hashable, Codable {
     public let originalHasUIRequiresFullScreenKey: Bool
     public let originalUIRequiresFullScreen: Bool?
     public let originalIPadOrientations: [String]?
+    public let originalHasProMotionKey: Bool?
+    public let originalProMotionValue: Bool?
 
     public let unityUUID: String
     public let unityTextSize: UInt64?
@@ -35,6 +37,7 @@ public struct PatchReceipt: Sendable, Hashable, Codable {
     public let appliedDisplayName: String?
     public let appliedIPadMultitasking: Bool
     public let appliedSideloadlyCompatibility: Bool
+    public let appliedPureChannelOnly: Bool?
 
     public init(
         schemaVersion: Int = currentSchemaVersion,
@@ -47,6 +50,8 @@ public struct PatchReceipt: Sendable, Hashable, Codable {
         originalHasUIRequiresFullScreenKey: Bool,
         originalUIRequiresFullScreen: Bool?,
         originalIPadOrientations: [String]?,
+        originalHasProMotionKey: Bool? = nil,
+        originalProMotionValue: Bool? = nil,
         unityUUID: String,
         unityTextSize: UInt64?,
         unityTextSHA256: String?,
@@ -59,7 +64,8 @@ public struct PatchReceipt: Sendable, Hashable, Codable {
         appliedOutputBundleID: String,
         appliedDisplayName: String?,
         appliedIPadMultitasking: Bool,
-        appliedSideloadlyCompatibility: Bool
+        appliedSideloadlyCompatibility: Bool,
+        appliedPureChannelOnly: Bool? = nil
     ) {
         self.schemaVersion = schemaVersion
         self.originalBundleID = originalBundleID
@@ -71,6 +77,8 @@ public struct PatchReceipt: Sendable, Hashable, Codable {
         self.originalHasUIRequiresFullScreenKey = originalHasUIRequiresFullScreenKey
         self.originalUIRequiresFullScreen = originalUIRequiresFullScreen
         self.originalIPadOrientations = originalIPadOrientations
+        self.originalHasProMotionKey = originalHasProMotionKey
+        self.originalProMotionValue = originalProMotionValue
         self.unityUUID = unityUUID
         self.unityTextSize = unityTextSize
         self.unityTextSHA256 = unityTextSHA256
@@ -84,6 +92,7 @@ public struct PatchReceipt: Sendable, Hashable, Codable {
         self.appliedDisplayName = appliedDisplayName
         self.appliedIPadMultitasking = appliedIPadMultitasking
         self.appliedSideloadlyCompatibility = appliedSideloadlyCompatibility
+        self.appliedPureChannelOnly = appliedPureChannelOnly
     }
 
     public func encodeToBinaryPlistData() throws -> Data {
