@@ -1618,7 +1618,7 @@ static BOOL ABWindowHasPresentedModal(UIWindow *window) {
 
     CGFloat footY = MIN(H - 22.0, y + 40.0);
     UILabel *foot = [[UILabel alloc] initWithFrame:CGRectMake(pad, footY, innerW, 14.0)];
-    foot.text = @"进游戏后自动隐身 · 未挂载任何增强钩子";
+    foot.text = @"进游戏后自动隐身 · 局内保持原版体验";
     foot.font = [UIFont systemFontOfSize:10.0 weight:UIFontWeightRegular];
     foot.textColor = ABColorTextMuted();
     foot.textAlignment = NSTextAlignmentCenter;

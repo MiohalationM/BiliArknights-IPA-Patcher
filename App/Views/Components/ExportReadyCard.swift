@@ -146,7 +146,7 @@ struct ExportReadyCard: View {
                         .foregroundStyle(.primary)
                     Text(
                         result.pureChannelOnly
-                            ? "• 仅在登录页显示极简切服标签，进入游戏后彻底隐身。\n• 零悬浮条、零增强钩子；需要控制台时随时导回无损切换。"
+                            ? "• 仅在登录页显示极简切服标签，进入游戏后彻底隐身。\n• 局内无悬浮条、不改动画面与声音；需要控制台时随时导回无损切换。"
                             : "• 登录页轻点悬浮标签可切 B 服 / 官服与一键换号。\n• 进游戏后收起为侧边纯白微条，随时调 120Hz、静音与黑屏 30Hz 挂机。"
                     )
                         .font(.caption)
@@ -180,7 +180,7 @@ struct ExportReadyCard: View {
                 VStack(spacing: 8) {
                     metricRow("输出文件名", value: result.suggestedExportFilename, monospaced: true)
                     metricRow("输出包名", value: result.outputBundleID, monospaced: true)
-                    metricRow("运行模式", value: result.pureChannelOnly ? "纯净切服（零增强钩子）" : "完整增强（控制台 + 高刷/挂机）")
+                    metricRow("运行模式", value: result.pureChannelOnly ? "纯净切服（仅登录切服，局内原版体验）" : "完整增强（控制台 + 高刷/挂机）")
                     if let displayName = result.outputDisplayName {
                         metricRow("桌面名称", value: displayName)
                     }

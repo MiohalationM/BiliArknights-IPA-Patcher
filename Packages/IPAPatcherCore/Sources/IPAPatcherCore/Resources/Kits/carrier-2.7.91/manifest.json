@@ -37,7 +37,7 @@
     "target_binary": "Payload/Arknights.app/Frameworks/UnityFramework.framework/UnityFramework",
     "dylib_load_path": "@executable_path/Frameworks/ABLoginBridge.dylib"
   },
-  "payload_sha256": "336578c166424822c198e6fd17b6cbd3d2417bf3ec7e51e657f2deb78e641e51",
+  "payload_sha256": "ab9b6d29b457a228d211de616adce5db30c5aab1b2bb9b691a2dfe2862962c09",
   "payload_entries": {
     "Payload/Arknights.app/ABAppIcon29x29@2x.png": "46debfe7231f9b2615912b68587e368226451eb077f1da6acd2b4157a6d674de",
     "Payload/Arknights.app/ABAppIcon29x29@3x.png": "bf6060db6c5a893d67287a437d8c363cb6464e10ff6e140db865cf0b9b62cdec",
@@ -48,7 +48,7 @@
     "Payload/Arknights.app/ABAppIcon76x76@2x~ipad.png": "17b2b5b9c455f26595230d4b539a4cb917232a33c9b3c5e9c1ba6527d75aa58a",
     "Payload/Arknights.app/ABAppIcon76x76~ipad.png": "2c88166576c02e5739b4e318af09ff5312b58cbda635682106d05696c7323470",
     "Payload/Arknights.app/ABAppIcon83.5x83.5@2x~ipad.png": "e804f174fd2c71a0d96d8fe579f8f542671a53658328a267d9e05340821e88b5",
-    "Payload/Arknights.app/ABBuildInfo.json": "a4b7d5fb72679164ee529aa3b9163c8de7a2355459acefa500e51406973b37d3",
+    "Payload/Arknights.app/ABBuildInfo.json": "2f911ef47887798ac5621b7c289edfe62f56d239bab3f6969ab961daf7baf74d",
     "Payload/Arknights.app/ABChannelProfiles.plist": "5bf9a6416f9e22dd64bd4651dc8844ba7aa29089c3a1dd1d7754a482b31476d0",
     "Payload/Arknights.app/ABGameConfig.plist": "664da8eb1228accb9e0a371ceaffc518d82d9500a2fb92fcbc57454443317d82",
     "Payload/Arknights.app/ABRuntimeProfile.plist": "4f32af8fce892b2154f5f3ddf3a70f3ef177f7753e42a8687fe4e9adf4072d70",
@@ -63,7 +63,7 @@
     "Payload/Arknights.app/BLImages.bundle/button_click.png": "062caddbe42ba163b1fadfda2aa1df7ed1043f2f1170fe2bb1e37f7d8417ce1b",
     "Payload/Arknights.app/BLImages.bundle/button_click@2x.png": "81ee42b15b310204433737f56d2944725fa3571e53f0206c101410a1b8e48b8b",
     "Payload/Arknights.app/BLImages.bundle/button_click@3x.png": "54d624c2dc814602e3ca85b01fc1f07ea7f6ea6b0a956e62a3bf5e4ce405d4fc",
-    "Payload/Arknights.app/Frameworks/ABLoginBridge.dylib": "cddefd615c662e090e3e158ef737f6ba42a9431354430f4d8fd409c68fd3c6eb",
+    "Payload/Arknights.app/Frameworks/ABLoginBridge.dylib": "45f9162fe49b2130c82e6a92a74b4988671ba1a88513bb97029d727cca385bdc",
     "Payload/Arknights.app/Frameworks/ABSDKCarrier.dylib": "4554b375ff6edafbe227ed09a5c7c0ebf8751fc1536b28341c4ba760f86b85c6",
     "Payload/Arknights.app/GSCSDKResources.bundle/Localizable.strings": "6651422807d149e1d1b02a0ce23651de0841ad0262ac00062c0f29212579b2b3",
     "Payload/Arknights.app/GSCSDKResources.bundle/gsc_back@1x.png": "85fe2bbeda8f2c93da3b08919f2c3616d66d4fc01021ab3369453b56bdf6e8d4",

@@ -82,7 +82,7 @@ public struct VerifiedPatchKit: Sendable, Hashable {
 }
 
 public enum BuiltInKitRepository {
-    public static let lockedManifestSHA256 = "e01125b72b6395991c77e1f6338263e6a9536e3cfd567e683a08c437b121d955"
+    public static let lockedManifestSHA256 = "12aee6c157e570f21cdd025dc2a947b5f142382186eca7a66dca0444234adef9"
     public static let activeRevision = "7.5-2.7.91-bridge-carrier-r14"
     public static let activeVersion = "2.7.91"
     public static let activeBuild = "76"

@@ -171,7 +171,7 @@ static void InstallOpenURLCallback(void) {
         return [NSString stringWithFormat:
                 @"版本: %@ (build %@)\n"
                 @"补丁修订: %@\n"
-                @"模式: 纯净切服（零增强钩子） | Bridge: r14\n"
+                @"模式: 纯净切服（仅登录切服） | Bridge: r14\n"
                 @"渠道: %@\n"
                 @"状态: %@\n"
                 @"%@\n"

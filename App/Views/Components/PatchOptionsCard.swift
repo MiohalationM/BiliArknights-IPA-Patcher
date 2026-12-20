@@ -288,7 +288,7 @@ struct PatchOptionsCard: View {
                 )
                 runtimeModeChip(
                     title: "纯净切服",
-                    subtitle: "仅登录页切服 · 零增强钩子",
+                    subtitle: "仅登录页切服 · 局内原版体验",
                     icon: "shield.lefthalf.filled",
                     isPure: true
                 )
@@ -296,7 +296,7 @@ struct PatchOptionsCard: View {
 
             Text(
                 preset.pureChannelOnly
-                    ? "进入游戏后彻底隐身，不写入高刷键或挂载渲染/音频钩子；随时可导回无损切回增强模式。"
+                    ? "进入游戏后彻底隐身，不改动画面、帧率与声音，完全保持原版体验；随时可导回无损切回增强模式。"
                     : "默认解锁 ProMotion 高刷，局内侧边纯白微条可随时调 120Hz、混音、静音与黑屏 30Hz 挂机。"
             )
             .font(.caption2)
